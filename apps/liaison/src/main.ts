@@ -18,6 +18,7 @@ import {
 import {
   connectOrQuit,
   createJournal,
+  createLiaisonAttentes,
   createLiaisonDemandes,
   createLiaisonEtats,
   holdSingleInstance,
@@ -29,11 +30,14 @@ import {
   LIAISON_CONFIG_FILE,
   LIAISON_SWITCH_FILE,
   LiaisonConfigError,
+  parseAttentesSwitch,
   parseLiaisonDossiers,
   parseLiaisonPorte,
   parseLiaisonSwitch,
 } from "@cenacle/securite";
 import { createTelegramApi } from "@cenacle/telegram/api";
+import { veillerAttentes } from "./attentes.ts";
+import { MAX_ATTENTES_SORTIE } from "./attentes-reponse.ts";
 import { AGENT, transmettre } from "./depot.ts";
 import { ETAT_INTERVALLE_MS, relever } from "./etat.ts";
 import { MAX_DEPOT, MAX_ETAT } from "./reponse.ts";
@@ -134,6 +138,25 @@ async function pass(sql: ReturnType<typeof connectOrQuit>): Promise<void> {
     send,
     now,
   });
+
+  // What waits for me in the house (ADR-0050): only when its own switch is on.
+  if (parseAttentesSwitch(read(LIAISON_SWITCH_FILE)) === "actif") {
+    const a = await veillerAttentes({
+      attentes: createLiaisonAttentes(sql),
+      lire: () => appeler(sshArgs(porte, "attentes"), "", MAX_ATTENTES_SORTIE),
+      dernier: (type, payload) => latestEventAt(sql, AGENT, type, payload),
+      journal,
+      send,
+      now,
+    });
+    if (a.lecture.lu && !a.lecture.ok) {
+      console.error(`⚠️ Liaison : attentes non lues (${a.lecture.categorie}).`);
+    } else if (a.lecture.lu && a.lecture.annoncees > 0) {
+      console.log(`✔ Liaison : ${a.lecture.annoncees} attente(s) annoncée(s).`);
+    }
+    if (a.silence !== "rien") console.log(`✔ Liaison : veille de la maison ${a.silence}.`);
+    if (a.rappel) console.log("✔ Liaison : rappel des attentes envoyé.");
+  }
 
   const purge = await demandes.purge(
     new Date(Date.now() - jours.texte * JOUR_MS),

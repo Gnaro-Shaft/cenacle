@@ -1,6 +1,6 @@
 /**
  * The liaison's configuration (ADR-0048). Two files:
- * - `liaison.toml`, versioned: the switch, `[liaison] actif` — off, nothing
+ * - `liaison.toml`, versioned: the switches, `[liaison] actif` — off, nothing
  *   leaves and nothing is read;
  * - `liaison.local.toml`, ignored by git: the VM's name, the account, the key,
  *   the pinned known_hosts, and the folders a demand may aim at.
@@ -155,21 +155,43 @@ export function parseLiaisonRedaction(text: string): LiaisonRedactionConfig | nu
 
 export type LiaisonSwitch = "actif" | "coupe" | "illisible";
 
+/** `[liaison]` of liaison.toml, when it has exactly the keys it may have; null otherwise. */
+function switchSection(text: string | null): Record<string, unknown> | null {
+  if (text === null) return null;
+  try {
+    const root = parse(text) as Record<string, unknown>;
+    const s = root.liaison as Record<string, unknown> | undefined;
+    if (Object.keys(root).length !== 1 || typeof s !== "object" || s === null) return null;
+    const keys = Object.keys(s);
+    if (!keys.includes("actif") || keys.some((k) => k !== "actif" && k !== "attentes")) {
+      return null;
+    }
+    if ("attentes" in s && typeof s.attentes !== "boolean") return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The versioned switch: on only when it says exactly `actif = true`; off when
  * it says `false`; anything else is unreadable — off too, but said as such.
  */
 export function parseLiaisonSwitch(text: string | null): LiaisonSwitch {
-  if (text === null) return "illisible";
-  try {
-    const root = parse(text) as Record<string, unknown>;
-    const s = root.liaison as Record<string, unknown> | undefined;
-    if (Object.keys(root).length !== 1 || typeof s !== "object" || s === null) return "illisible";
-    if (Object.keys(s).length !== 1) return "illisible";
-    if (s.actif === true) return "actif";
-    if (s.actif === false) return "coupe";
-    return "illisible";
-  } catch {
-    return "illisible";
-  }
+  const s = switchSection(text);
+  if (s === null) return "illisible";
+  if (s.actif === true) return "actif";
+  if (s.actif === false) return "coupe";
+  return "illisible";
+}
+
+/**
+ * The second switch (ADR-0050), `[liaison] attentes`: reading what waits for
+ * me in the house. On only when the liaison is on and it says `true`; absent
+ * or `false`, off; unreadable whenever the file is.
+ */
+export function parseAttentesSwitch(text: string | null): LiaisonSwitch {
+  const liaison = parseLiaisonSwitch(text);
+  if (liaison !== "actif") return liaison;
+  return switchSection(text)?.attentes === true ? "actif" : "coupe";
 }

@@ -259,6 +259,13 @@ export async function migrate({
       // The mails the drafting program read (ADR-0049): marked once, erased with the mail.
       await tx.unsafe(`REVOKE ALL ON liaison_mails_lus FROM ${APP_ROLE}`);
       await tx.unsafe(`GRANT SELECT, INSERT, DELETE ON liaison_mails_lus TO ${APP_ROLE}`);
+      // What waits for me in the house (ADR-0050): the last reading, replaced at each one;
+      // an item's identity (nature, ticket, ref) never changes, only what is said of it.
+      await tx.unsafe(`REVOKE ALL ON liaison_attentes FROM ${APP_ROLE}`);
+      await tx.unsafe(`GRANT SELECT, INSERT, DELETE ON liaison_attentes TO ${APP_ROLE}`);
+      await tx.unsafe(
+        `GRANT UPDATE (statut, depuis, lu_le, annoncee_le) ON liaison_attentes TO ${APP_ROLE}`,
+      );
       // The executor reads what Iris remembers, journals, and moves proposals
       // (claim, sent, failed — refused to every other role by the database).
       await loginRole(tx, EXECUTOR_ROLE, executorPassword, EXECUTOR_PASSWORD_VAR);

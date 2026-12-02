@@ -3,9 +3,12 @@
 // folders are a closed list; an unknown key or section is refused; an error
 // says its kind, never a value. The switch is on only on `actif = true`, and
 // an unreadable switch is said as such, never taken for "off".
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   LiaisonConfigError,
+  parseAttentesSwitch,
   parseLiaisonDossiers,
   parseLiaisonPorte,
   parseLiaisonSwitch,
@@ -97,4 +100,30 @@ describe("the switch", () => {
       expect(parseLiaisonSwitch(text)).toBe(expected);
     });
   }
+});
+
+describe("the second switch, `attentes` (ADR-0050)", () => {
+  // [liaison.toml, the liaison's switch, the attentes switch]
+  const cas: [string | null, string, string][] = [
+    ["[liaison]\nactif = true\nattentes = true\n", "actif", "actif"],
+    ["[liaison]\nactif = true\nattentes = false\n", "actif", "coupe"],
+    ["[liaison]\nactif = true\n", "actif", "coupe"],
+    ["[liaison]\nactif = false\nattentes = true\n", "coupe", "coupe"],
+    ['[liaison]\nactif = true\nattentes = "true"\n', "illisible", "illisible"],
+    ["[liaison]\nactif = true\nattentes = 1\n", "illisible", "illisible"],
+    ["[liaison]\nattentes = true\n", "illisible", "illisible"],
+    ["[liaison]\nactif = true\nattentes = true\nautre = 1\n", "illisible", "illisible"],
+    [null, "illisible", "illisible"],
+  ];
+  for (const [text, liaison, attentes] of cas) {
+    it(`${JSON.stringify(text)}: liaison ${liaison}, attentes ${attentes}`, () => {
+      expect(parseLiaisonSwitch(text)).toBe(liaison);
+      expect(parseAttentesSwitch(text)).toBe(attentes);
+    });
+  }
+
+  it("the versioned liaison.toml reads: liaison on, attentes off until the house is ready", () => {
+    const text = readFileSync(join(import.meta.dirname, "..", "..", "..", "liaison.toml"), "utf8");
+    expect([parseLiaisonSwitch(text), parseAttentesSwitch(text)]).toEqual(["actif", "coupe"]);
+  });
 });

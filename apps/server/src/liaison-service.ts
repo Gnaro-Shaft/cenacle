@@ -10,9 +10,11 @@
 import { type LiaisonAcceptation, LiaisonTexteRefus, texteHash } from "@cenacle/core";
 import {
   type Demande,
+  type LiaisonAttentes,
   LiaisonDemandeError,
   type LiaisonDemandes,
   type LiaisonEtats,
+  type NatureAttente,
   type SousTicket,
 } from "@cenacle/journal";
 
@@ -55,6 +57,36 @@ export interface LiaisonView {
   readonly demandes: readonly DemandeView[];
   /** The last reading of `etat`: when, and how it went. */
   readonly lecture: { readonly le: string; readonly issue: string } | null;
+  /** What waits for me in the house (ADR-0050). */
+  readonly attentes: AttentesView;
+}
+
+export interface AttenteView {
+  readonly nature: NatureAttente;
+  readonly ticket: string | null;
+  readonly ref: string | null;
+  readonly statut: string;
+  readonly depuis: string;
+  readonly annoncee: boolean;
+}
+
+export interface AttentesView {
+  /** `[liaison] attentes` of liaison.toml: off, nothing is read, nothing is shown. */
+  readonly interrupteur: "actif" | "coupe" | "illisible";
+  /** The last reading of `attentes`: when, how it went, the category of a failure. */
+  readonly lecture: {
+    readonly le: string;
+    readonly issue: string;
+    readonly categorie: string | null;
+  } | null;
+  /** Said silent on Telegram, and not back since. */
+  readonly muette: boolean;
+  readonly elements: readonly AttenteView[];
+}
+
+export interface EtatAttentes {
+  readonly lecture: { le: Date; issue: string; categorie: string | null } | null;
+  readonly muette: boolean;
 }
 
 export interface LiaisonServiceDeps {
@@ -67,6 +99,10 @@ export interface LiaisonServiceDeps {
   /** The folders of liaison.local.toml, read again at each call, or the kind of its error. */
   readonly dossiers: () => { readonly ok: readonly string[] } | { readonly probleme: string };
   readonly derniereLecture: () => Promise<{ le: Date; issue: string } | null>;
+  /** What waits for me (ADR-0050): the last reading, its switch, its journal. */
+  readonly attentes: Pick<LiaisonAttentes, "all">;
+  readonly interrupteurAttentes: () => "actif" | "coupe" | "illisible";
+  readonly etatAttentes: () => Promise<EtatAttentes>;
   readonly now: () => Date;
 }
 
@@ -81,6 +117,33 @@ export interface LiaisonService {
 }
 
 const iso = (d: Date | null) => (d === null ? null : d.toISOString());
+
+/** Switch off: nothing shown, not even an old reading — it would pass for today's. */
+async function attentesView(deps: LiaisonServiceDeps): Promise<AttentesView> {
+  const interrupteur = deps.interrupteurAttentes();
+  if (interrupteur !== "actif") return { interrupteur, lecture: null, muette: false, elements: [] };
+  const etat = await deps.etatAttentes();
+  return {
+    interrupteur,
+    lecture:
+      etat.lecture === null
+        ? null
+        : {
+            le: etat.lecture.le.toISOString(),
+            issue: etat.lecture.issue,
+            categorie: etat.lecture.categorie,
+          },
+    muette: etat.muette,
+    elements: (await deps.attentes.all()).map((a) => ({
+      nature: a.nature,
+      ticket: a.ticket,
+      ref: a.ref,
+      statut: a.statut,
+      depuis: a.depuis.toISOString(),
+      annoncee: a.annonceeLe !== null,
+    })),
+  };
+}
 
 /** A refusal of the code, said as is; anything else goes on (internal error). */
 async function said<T>(run: () => Promise<T>): Promise<T> {
@@ -113,6 +176,7 @@ export function createLiaisonService(deps: LiaisonServiceDeps): LiaisonService {
       const etats = new Map((await deps.etats.all()).map((e) => [e.ticket, e]));
       const lecture = await deps.derniereLecture();
       return {
+        attentes: await attentesView(deps),
         actif: deps.interrupteur(),
         dossiers: "ok" in d ? d.ok : [],
         config: "ok" in d ? null : d.probleme,

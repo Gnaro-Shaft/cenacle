@@ -20,7 +20,8 @@ export interface Porte {
   readonly knownHosts: string;
 }
 
-export type Commande = "deposer" | "etat";
+/** The forced command's three words (the house's docs/liaison.md; `attentes`: ADR-0050). */
+export type Commande = "deposer" | "etat" | "attentes";
 
 /** One call: its exit code (-1 cut off or too long, -2 ssh could not start) and its output. */
 export interface Appel {
