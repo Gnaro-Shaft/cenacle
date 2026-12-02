@@ -21,6 +21,7 @@ import { askCtoService, ctoSocketPath } from "@cenacle/cto";
 import {
   connectOrQuit,
   createJournal,
+  createLiaisonAttentes,
   createLiaisonDemandes,
   createLiaisonEtats,
   createLocationStore,
@@ -30,6 +31,7 @@ import {
   createProspectionStore,
   holdOrQuit,
   latestEvent,
+  latestEventAt,
   waitForDatabase,
 } from "@cenacle/journal";
 import {
@@ -48,6 +50,7 @@ import {
   LIAISON_CONFIG_FILE,
   LIAISON_SWITCH_FILE,
   LiaisonConfigError,
+  parseAttentesSwitch,
   parseLiaisonDossiers,
   parseLiaisonSwitch,
   parseRondeSource,
@@ -208,6 +211,26 @@ const app = createApp({
       const e = await latestEvent(sql, "liaison", ["liaison.etat"]);
       const issue = e?.payload.issue;
       return e === undefined ? null : { le: e.occurredAt, issue: String(issue ?? "?") };
+    },
+    // What waits for me in the house (ADR-0050): the liaison reads it, the page shows it.
+    attentes: createLiaisonAttentes(sql),
+    interrupteurAttentes: () => parseAttentesSwitch(readOrNull(join(ROOT, LIAISON_SWITCH_FILE))),
+    etatAttentes: async () => {
+      const e = await latestEvent(sql, "liaison", ["liaison.attentes"]);
+      const muette = await latestEventAt(sql, "liaison", "liaison.attentes.muette");
+      const revenue = await latestEventAt(sql, "liaison", "liaison.attentes.revenue");
+      const categorie = e?.payload.categorie;
+      return {
+        lecture:
+          e === undefined
+            ? null
+            : {
+                le: e.occurredAt,
+                issue: String(e.payload.issue ?? "?"),
+                categorie: typeof categorie === "string" ? categorie : null,
+              },
+        muette: muette !== null && (revenue === null || muette > revenue),
+      };
     },
     now: () => new Date(),
   }),

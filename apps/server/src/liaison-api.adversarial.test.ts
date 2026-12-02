@@ -12,7 +12,12 @@ import {
   validerTexteDemande,
   verifierLiaison,
 } from "@cenacle/core";
-import { type Demande, LiaisonDemandeError, type LiaisonDemandes } from "@cenacle/journal";
+import {
+  type AttenteLue,
+  type Demande,
+  LiaisonDemandeError,
+  type LiaisonDemandes,
+} from "@cenacle/journal";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { defaultGuardConfig } from "./guard.ts";
@@ -110,16 +115,39 @@ function setup() {
       interrupteur: () => "actif",
       dossiers: () => ({ ok: ["maison-etalon"] }),
       derniereLecture: async () => null,
+      attentes: { all: async () => attentesLues },
+      interrupteurAttentes: () => attentesSwitch,
+      etatAttentes: async () => ({
+        lecture: { le: NOW, issue: "lu", categorie: null },
+        muette: attentesMuette,
+      }),
       now: () => NOW,
     }),
   });
 }
+
+let attentesSwitch: "actif" | "coupe" | "illisible";
+let attentesMuette: boolean;
+let attentesLues: AttenteLue[];
 
 beforeEach(() => {
   rows = new Map();
   signed = [];
   logs = [];
   boom = false;
+  attentesSwitch = "actif";
+  attentesMuette = false;
+  attentesLues = [
+    {
+      nature: "ticket",
+      ticket: "GNA-79",
+      ref: null,
+      statut: "in_review",
+      depuis: new Date("2026-11-25T09:00:00Z"),
+      luLe: NOW,
+      annonceeLe: NOW,
+    },
+  ];
 });
 
 const send = (
@@ -225,5 +253,50 @@ describe("refusals and errors never quote the text", () => {
       config: null,
       lecture: null,
     });
+  });
+});
+
+describe("what waits for me (ADR-0050)", () => {
+  const view = async () =>
+    (await (await setup().request("/api/liaison", { headers: PAGE })).json()) as {
+      attentes: Record<string, unknown>;
+    };
+
+  it("the switch on: the last reading, said silent or not, and its items", async () => {
+    attentesMuette = true;
+    expect((await view()).attentes).toEqual({
+      interrupteur: "actif",
+      lecture: { le: NOW.toISOString(), issue: "lu", categorie: null },
+      muette: true,
+      elements: [
+        {
+          nature: "ticket",
+          ticket: "GNA-79",
+          ref: null,
+          statut: "in_review",
+          depuis: "2026-11-25T09:00:00.000Z",
+          annoncee: true,
+        },
+      ],
+    });
+  });
+
+  it.each(["coupe", "illisible"] as const)(
+    "the switch %s: nothing shown, not even an old reading",
+    async (s) => {
+      attentesSwitch = s;
+      attentesMuette = true;
+      expect((await view()).attentes).toEqual({
+        interrupteur: s,
+        lecture: null,
+        muette: false,
+        elements: [],
+      });
+    },
+  );
+
+  it("an item carries no other field than the contract's", async () => {
+    attentesLues = [{ ...attentesLues[0], titre: "Client Dupont" } as unknown as AttenteLue];
+    expect(JSON.stringify(await view())).not.toContain("Dupont");
   });
 });

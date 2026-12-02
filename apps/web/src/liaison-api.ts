@@ -44,6 +44,36 @@ export interface LiaisonView {
   readonly config: string | null;
   readonly demandes: readonly DemandeView[];
   readonly lecture: { readonly le: string; readonly issue: string } | null;
+  readonly attentes: AttentesView;
+}
+
+export type NatureAttente =
+  | "ticket"
+  | "question"
+  | "question_expiree"
+  | "question_echouee"
+  | "approbation"
+  | "coince";
+
+/** What waits for me in the house (ADR-0050): numbers and statuses, no text. */
+export interface AttenteView {
+  readonly nature: NatureAttente;
+  readonly ticket: string | null;
+  readonly ref: string | null;
+  readonly statut: string;
+  readonly depuis: string;
+  readonly annoncee: boolean;
+}
+
+export interface AttentesView {
+  readonly interrupteur: "actif" | "coupe" | "illisible";
+  readonly lecture: {
+    readonly le: string;
+    readonly issue: string;
+    readonly categorie: string | null;
+  } | null;
+  readonly muette: boolean;
+  readonly elements: readonly AttenteView[];
 }
 
 export interface TexteDemande {

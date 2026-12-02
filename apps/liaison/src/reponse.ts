@@ -54,7 +54,7 @@ export type ReponseDepot =
   | { readonly ok: false; readonly categorie: string };
 
 /** Exactly one non-empty line, ending with a line break, within `max` characters. */
-function oneLine(out: string, max: number): unknown {
+export function oneLine(out: string, max: number): unknown {
   if (out.length > max || !out.endsWith("\n")) return undefined;
   const line = out.slice(0, -1);
   if (line.includes("\n") || line.trim() === "") return undefined;
@@ -65,11 +65,11 @@ function oneLine(out: string, max: number): unknown {
   }
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
+export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Exit codes: 0, 1, 2 (the command's), 255 (ssh's), -1 (cut off), -2 (ssh did not start). */
-function transport(code: number): { readonly ok: false; readonly categorie: string } | null {
+export function transport(code: number): { readonly ok: false; readonly categorie: string } | null {
   if (code === -2) return { ok: false, categorie: "ssh" };
   if (code === -1 || code === 255) return { ok: false, categorie: "transport" };
   return null;

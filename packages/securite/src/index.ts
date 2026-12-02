@@ -82,6 +82,7 @@ export {
   type LiaisonPorte,
   type LiaisonRedactionConfig,
   type LiaisonSwitch,
+  parseAttentesSwitch,
   parseLiaisonDossiers,
   parseLiaisonPorte,
   parseLiaisonRedaction,

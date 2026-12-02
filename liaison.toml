@@ -1,6 +1,10 @@
 # The liaison with the house (ADR-0048): versioned, public. Off, nothing is
 # handed over to the house and nothing is read from it. Anything but
 # `actif = true` or `actif = false` is unreadable: the liaison stops and says so.
+# `attentes` (ADR-0050): reading what waits for me in the house, and telling me
+# on Telegram. Absent or false, off; anything but a boolean is unreadable too.
+# Off until the house has deployed its `attentes` verb (after 2026-12-03).
 # The VM's name, the account, the key and the folders live in liaison.local.toml.
 [liaison]
 actif = true
+attentes = false

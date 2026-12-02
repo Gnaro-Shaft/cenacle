@@ -39,6 +39,14 @@ export {
   type StoredEvent,
 } from "./journal.ts";
 export {
+  type Attente,
+  type AttenteLue,
+  createLiaisonAttentes,
+  type LiaisonAttentes,
+  NATURES_ATTENTE,
+  type NatureAttente,
+} from "./liaison-attentes.ts";
+export {
   ACCEPTATION_MAX_MS,
   type AcceptationSignee,
   ATTENTE_MAX_MS,
