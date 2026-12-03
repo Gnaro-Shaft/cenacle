@@ -122,8 +122,8 @@ describe("the second switch, `attentes` (ADR-0050)", () => {
     });
   }
 
-  it("the versioned liaison.toml reads: liaison on, attentes off until the house is ready", () => {
+  it("the versioned liaison.toml reads: liaison on, attentes on", () => {
     const text = readFileSync(join(import.meta.dirname, "..", "..", "..", "liaison.toml"), "utf8");
-    expect([parseLiaisonSwitch(text), parseAttentesSwitch(text)]).toEqual(["actif", "coupe"]);
+    expect([parseLiaisonSwitch(text), parseAttentesSwitch(text)]).toEqual(["actif", "actif"]);
   });
 });
