@@ -3,8 +3,8 @@
 # `actif = true` or `actif = false` is unreadable: the liaison stops and says so.
 # `attentes` (ADR-0050): reading what waits for me in the house, and telling me
 # on Telegram. Absent or false, off; anything but a boolean is unreadable too.
-# Off until the house has deployed its `attentes` verb (after 2026-12-03).
+# On since 2026-12-03: the house answers `attentes`.
 # The VM's name, the account, the key and the folders live in liaison.local.toml.
 [liaison]
 actif = true
-attentes = false
+attentes = true
