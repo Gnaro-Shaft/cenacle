@@ -34,6 +34,9 @@ const COMMANDS: Readonly<Record<string, string>> = {
   "copie-cenacle": "cat /var/lib/copie-cenacle/verdict",
   // The house's weekly quality verdict, in a folder closed to all but root (ADR-0047).
   maison: "sudo cat /var/lib/maison/mesure/verdict",
+  // The house's backup and store guard, 0755 and 0644: no sudo (ADR-0051).
+  "maison-sauvegarde": "cat /var/lib/maison-sauvegarde/verdict",
+  "maison-magasin": "cat /var/lib/maison-magasin/verdict",
 };
 const commandFor = (source: string) =>
   (Object.hasOwn(COMMANDS, source) ? COMMANDS[source] : null) ?? null;

@@ -128,6 +128,8 @@ sudo -u cenacle head -1 /var/lib/maison/mesure/verdict
 
 La dernière ligne doit montrer `verdict=…` ; `sudo -u cenacle ls /var/lib/maison/mesure` doit être refusé. Le verdict doit être à la forme commune (`instant` en secondes) : sinon le bulletin le dit `illisible`. La ronde le juge sur **8 jours** (il s'écrit chaque lundi), pas 36 h. Le Mac doit être à jour **avant** que la VM ne récite la source. Puis la clé du bulletin et son épinglage, comme plus haut, et la machine dans `parc.local.toml` avec `sauvegardes = ["maison"]`.
 
+Il y récite aussi **la sauvegarde et le magasin de la maison** (ADR-0051), `maison-sauvegarde` et `maison-magasin`, à leurs chemins `/var/lib/<source>/verdict` : dossiers `0755`, fichiers `0644`, lus sans `sudo` ni ACL, jugés sur **36 h** comme les sources de nuit. Leur lecture est **stricte** : un motif hors de la liste de sa source, une ligne qui n'est pas une clé sous un motif, un SAIN avec motif ou un MALADE sans motif les rendent `illisible`. Toujours dans cet ordre : le Mac à jour, puis `install.sh --bulletin-seul` sur la VM, puis `sauvegardes = ["maison", "maison-sauvegarde", "maison-magasin"]`.
+
 ## L'essai à la main, avant tout bouton
 
 Depuis le Mac (`<vps>` : son nom Tailscale) :

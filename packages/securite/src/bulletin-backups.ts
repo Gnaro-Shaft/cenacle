@@ -21,6 +21,9 @@ export const BACKUP_SOURCES = [
   "copie-cenacle",
   // Not a backup: the house's weekly quality verdict (ADR-0047), same form.
   "maison",
+  // The house's nightly backup, and the guard of its decision store (ADR-0051).
+  "maison-sauvegarde",
+  "maison-magasin",
 ] as const;
 export type BackupSource = (typeof BACKUP_SOURCES)[number];
 
@@ -37,10 +40,10 @@ export interface SourceFacts {
   readonly severity: Severity;
 }
 
-const nightly = (source: string): SourceFacts => ({
+const nightly = (source: string, name = `sauvegarde ${source}`): SourceFacts => ({
   path: `/var/lib/${source}/verdict`,
   read: `cat /var/lib/${source}/verdict`,
-  name: `sauvegarde ${source}`,
+  name,
   rhythm: "nightly",
   severity: "eleve",
 });
@@ -60,6 +63,9 @@ export const SOURCE_FACTS: Readonly<Record<BackupSource, SourceFacts>> = {
     rhythm: "weekly",
     severity: "moyen",
   },
+  // Folders 0755, files 0644: read without sudo, like Legion's (ADR-0051).
+  "maison-sauvegarde": nightly("maison-sauvegarde", "sauvegarde de la maison"),
+  "maison-magasin": nightly("maison-magasin", "magasin de la maison"),
 };
 
 export type BackupState =
@@ -77,7 +83,7 @@ export type BackupState =
 
 /** A backup key: sauvegarde.<source>.<field>. */
 export const BACKUP_KEY =
-  /^sauvegarde\.(copie-dumps|veiller-sauvegardes|copie-bases|myriade-base|copie-cenacle|maison)\.(lecture|verdict|instant|depuis|motifs)$/;
+  /^sauvegarde\.(copie-dumps|veiller-sauvegardes|copie-bases|myriade-base|copie-cenacle|maison|maison-sauvegarde|maison-magasin)\.(lecture|verdict|instant|depuis|motifs)$/;
 
 const MAX_INSTANT = 99_999_999_999;
 const MAX_MOTIFS = 1000;
