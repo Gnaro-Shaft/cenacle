@@ -1,0 +1,197 @@
+#!/bin/bash
+# Poser le pare-feu sur un VPS (ADR-0052), sans jamais s'enfermer dehors.
+#
+#   deploy/homelab/parefeu/poser-parefeu <compte@vps>
+#
+# Depuis le Mac, a la racine du depot, PAR LE NOM DU TAILNET ; le compte a
+# sudo sans mot de passe. AVANT : /etc/parefeu-cenacle/ouverts.nft, ecrit a la
+# main sur le VPS d'apres ouverts.exemple.nft (aucun port dans le depot).
+#
+# Il refuse, avant de rien poser : si sa session SSH n'arrive pas par le
+# tailnet, sans tailscale0, si Docker est la (ses ports publies contournent la
+# chaine d'entree), si une pose attend deja sa confirmation, et si ouverts.nft
+# porte autre chose que des ports, ouvre tcp/22, ou s'ecrit par un autre que
+# root.
+#
+# Puis il pose AVEC UN RETOUR AUTOMATIQUE : sans confirmation sous
+# PAREFEU_DELAI secondes (300), l'etat d'avant revient seul. La confirmation
+# vient d'une NOUVELLE connexion SSH, qui ne reutilise pas la premiere : si le
+# pare-feu coupait le chemin, elle echouerait, et le retour passerait.
+set -euo pipefail
+export LC_ALL=C
+
+ICI="$(cd "$(dirname "$0")" && pwd)"
+[ $# -eq 1 ] && [[ "$1" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9._-]+$ ]] || {
+    echo "usage : poser-parefeu <compte@vps>" >&2
+    exit 2
+}
+CIBLE="$1"
+DELAI="${PAREFEU_DELAI:-300}"
+[[ "$DELAI" =~ ^[1-9][0-9]{0,3}$ ]] || {
+    echo "PAREFEU_DELAI : des secondes, de 1 a 9999" >&2
+    exit 2
+}
+
+ok()    { printf '  ok     %s\n' "$1"; }
+echec() { printf '  ECHEC  %s\n' "$1" >&2; exit 1; }
+
+echo "-- copie --"
+# Dans le dossier du compte, pas dans /tmp : un autre compte de la machine
+# pourrait y substituer un fichier avant que root ne l'installe.
+for f in parefeu.nft parefeu-cenacle.service parefeu-cenacle-retour; do
+    scp -q "$ICI/$f" "$CIBLE:$f.cenacle"
+done
+ok "trois fichiers copies"
+
+echo "-- garde-fous et pose --"
+ssh "$CIBLE" "sudo bash -s -- $DELAI \"\$SSH_CONNECTION\"" <<'DISTANT'
+set -euo pipefail
+export LC_ALL=C
+DELAI="$1"
+CONNEXION="${2:-}"
+D=/etc/parefeu-cenacle
+OUV="$D/ouverts.nft"
+V=/var/lib/parefeu-cenacle
+A="$V/en-attente"
+UNITE=/etc/systemd/system/parefeu-cenacle.service
+COMPTE="${SUDO_USER:-root}"
+MAISON="$(getent passwd "$COMPTE" | cut -d: -f6)"
+COPIES=("$MAISON/parefeu.nft.cenacle" "$MAISON/parefeu-cenacle.service.cenacle" "$MAISON/parefeu-cenacle-retour.cenacle")
+ok()    { printf '  ok     %s\n' "$1"; }
+echec() { printf '  ECHEC  %s\n' "$1" >&2; rm -f "${COPIES[@]}"; exit 1; }
+
+for c in "${COPIES[@]}"; do
+    [ -f "$c" ] && [ ! -L "$c" ] && [ "$(stat -c %U "$c")" = "$COMPTE" ] ||
+        echec "$(basename "$c") n'est pas un fichier de $COMPTE"
+done
+
+# Ne pas couper la branche sur laquelle on est assis.
+SERVEUR="$(awk '{print $3}' <<< "$CONNEXION")"
+[[ "$SERVEUR" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){2}$ ||
+   "${SERVEUR,,}" =~ ^fd7a:115c:a1e0: ]] ||
+    echec "cette session n'arrive pas par le tailnet : le pare-feu la couperait — passer par le nom du tailnet"
+[ -d /sys/class/net/tailscale0 ] || echec "pas d'interface tailscale0 : le tailnet serait ferme aussi"
+ok "la session arrive par le tailnet"
+
+# Docker publie ses ports hors de la chaine d'entree : le pare-feu mentirait.
+if [ -e /var/run/docker.sock ] || command -v dockerd >/dev/null 2>&1; then
+    echec "Docker est sur ce VPS : ses ports publies contourneraient le pare-feu (ADR-0052, a trancher)"
+fi
+[ ! -e "$A" ] ||
+    echec "une pose attend deja sa confirmation ($A) : attendre son retour — apres un redemarrage, le retirer a la main"
+
+# La liste des ports de CE VPS : rien d'autre, jamais tcp/22, et a root seul —
+# nft la charge en root au demarrage.
+[ -f "$OUV" ] && [ ! -L "$OUV" ] || echec "$OUV absent : l'ecrire d'apres ouverts.exemple.nft, puis relancer"
+for f in "$D" "$OUV"; do
+    read -r PROPRIO MODE <<< "$(stat -c '%U %a' "$f")"
+    [ "$PROPRIO" = root ] && (( (8#$MODE & 8#022) == 0 )) ||
+        echec "$f doit etre a root, et ecrit par lui seul (il est a $PROPRIO, en $MODE)"
+done
+# Jamais de zero en tete : nft lit 026 en octal, c'est-a-dire 22.
+PORT='[1-9][0-9]{0,4}'
+LIGNE="^add element inet cenacle_parefeu (tcp|udp)_ouverts \\{ *$PORT( *, *$PORT)* *\\}\$"
+N=0
+UDP=
+while IFS= read -r l || [ -n "$l" ]; do
+    l="${l%%#*}"
+    l="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$l")"
+    [ -z "$l" ] && continue
+    [[ "$l" =~ $LIGNE ]] || echec "$OUV : une ligne qui n'est pas une liste de ports : « $l »"
+    PROTO="${BASH_REMATCH[1]}"
+    for p in $(sed -E 's/.*\{(.*)\}/\1/; s/,/ /g' <<< "$l"); do
+        p=$((10#$p))
+        (( p >= 1 && p <= 65535 )) || echec "$OUV : un port hors de 1 a 65535 ($p)"
+        [ "$PROTO/$p" != tcp/22 ] || echec "$OUV ouvre tcp/22 a Internet : c'est ce que ce pare-feu ferme"
+        [ "$PROTO" = tcp ] || UDP="$UDP $p"
+        N=$((N + 1))
+    done
+done < "$OUV"
+ok "$N port(s) ouvert(s) a Internet, d'apres ouverts.nft"
+# Sans udp/68, un VPS en DHCP perdrait son bail des heures plus tard.
+[[ " $UDP " == *" 68 "* ]] ||
+    printf '  ATTENTION  %s\n' "udp/68 n'est pas ouvert : si ce VPS prend son adresse par DHCP, il la perdra au renouvellement"
+
+# </dev/null : ce script arrive par l'entree standard, apt ne doit pas la lire.
+command -v nft >/dev/null 2>&1 ||
+    DEBIAN_FRONTEND=noninteractive apt-get install -y nftables >/dev/null </dev/null
+mkdir -p -m 700 "$V"
+mkdir -m 700 "$A"
+install -m 644 -o root -g root "${COPIES[0]}" "$A/neuf.nft"
+install -m 644 -o root -g root "${COPIES[1]}" "$A/neuve.service"
+install -m 755 -o root -g root "${COPIES[2]}" "$A/retour"
+rm -f "${COPIES[@]}"
+defaire() { rm -rf "$A"; echec "$1 — rien n'est pose"; }
+nft -c -f "$A/neuf.nft" >/dev/null || defaire "nft refuse le nouveau pare-feu, avec ouverts.nft"
+ok "nft accepte le pare-feu, avec ouverts.nft"
+
+# L'etat d'avant, garde pour le retour.
+nft -n list table inet cenacle_parefeu > "$A/table.nft" 2>/dev/null || rm -f "$A/table.nft"
+[ ! -f "$D/parefeu.nft" ] || cp -p "$D/parefeu.nft" "$A/parefeu.nft"
+[ ! -f "$UNITE" ] || cp -p "$UNITE" "$A/unite"
+
+# Le retour, arme AVANT la pose : une coupure pendant la pose le declenche.
+systemd-run --quiet --unit=parefeu-cenacle-retour --on-active="${DELAI}s" /bin/bash "$A/retour" >/dev/null 2>&1 ||
+    defaire "le retour automatique ne s'arme pas (systemctl list-timers : un autre attend-il ?)"
+ok "retour automatique arme : dans $DELAI s, sans confirmation"
+
+# Charge seulement : rien n'est ecrit pour le demarrage avant la confirmation.
+# Un redemarrage pendant l'attente repart donc de l'etat d'avant.
+if ! nft -f "$A/neuf.nft"; then
+    systemctl stop parefeu-cenacle-retour.timer >/dev/null 2>&1 || true
+    bash "$A/retour"
+    echec "nft ne pose pas le pare-feu — l'etat d'avant est remis"
+fi
+ok "pare-feu charge ; il ne sera ecrit pour le demarrage qu'a la confirmation"
+
+if systemctl is-enabled nftables.service >/dev/null 2>&1 && grep -q 'flush ruleset' /etc/nftables.conf 2>/dev/null; then
+    printf '  ATTENTION  %s\n' "nftables.service vide tout : « systemctl restart nftables » effacerait ce pare-feu, et fail2ban"
+fi
+DISTANT
+
+echo "-- une nouvelle connexion, par le meme chemin --"
+# ControlPath=none : une connexion partagee passerait meme si le pare-feu
+# coupait le chemin, et confirmerait a tort.
+if ! ssh -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=20 "$CIBLE" 'sudo bash -s' <<'CONFIRMER'
+set -euo pipefail
+export LC_ALL=C
+V=/var/lib/parefeu-cenacle
+A="$V/en-attente"
+ok()    { printf '  ok     %s\n' "$1"; }
+echec() { printf '  ECHEC  %s\n' "$1" >&2; exit 1; }
+
+# Le meme verrou que le retour : l'un ou l'autre, jamais les deux a la fois.
+exec 9> "$V/verrou"
+flock 9
+[ -d "$A" ] || echec "plus rien en attente : le retour automatique est deja passe"
+# Ce qui est charge, pas ce qui est ecrit.
+REGLES="$(nft -n list table inet cenacle_parefeu)" || echec "la table cenacle_parefeu manque"
+grep -q 'policy drop;' <<< "$REGLES" || echec "l'entree n'est pas fermee par defaut"
+grep -qF 'iifname "tailscale0" accept' <<< "$REGLES" || echec "le tailnet n'est pas ouvert"
+TCP="$(nft -n list set inet cenacle_parefeu tcp_ouverts | sed -n '/elements/,/}/p')"
+! grep -qw '22' <<< "$TCP" || echec "tcp/22 est ouvert a Internet"
+ok "charge : ferme par defaut, le tailnet ouvert, tcp/22 absent"
+
+# Ecrit pour le demarrage, maintenant seulement. Un echec d'ici la fin laisse
+# le retour passer : il remet aussi ces fichiers.
+install -m 644 -o root -g root "$A/neuf.nft" /etc/parefeu-cenacle/parefeu.nft
+install -m 644 -o root -g root "$A/neuve.service" /etc/systemd/system/parefeu-cenacle.service
+systemctl daemon-reload >/dev/null 2>&1 || echec "systemd ne relit pas les unites"
+systemctl enable parefeu-cenacle.service >/dev/null 2>&1 || echec "l'unite ne s'active pas"
+systemctl is-enabled parefeu-cenacle.service >/dev/null 2>&1 ||
+    echec "l'unite n'est pas activee : le pare-feu ne reviendrait pas au demarrage"
+ok "ecrit pour le demarrage, l'unite activee"
+
+# Sous le verrou : un retour qui partirait maintenant attend, puis lit « confirme ».
+touch "$A/confirme"
+systemctl stop parefeu-cenacle-retour.timer >/dev/null 2>&1 || true
+mv "$A" "$V/avant-$(date +%Y%m%d-%H%M%S)"
+ok "pose confirmee : le retour automatique est annule"
+CONFIRMER
+then
+    echec "pas de confirmation : l'etat d'avant revient seul, dans $DELAI s au plus"
+fi
+
+echo
+echo "Reste l'epreuve, depuis l'autre VPS :"
+echo "  deploy/homelab/parefeu/eprouver-parefeu.sh $CIBLE <compte@autre-vps>"

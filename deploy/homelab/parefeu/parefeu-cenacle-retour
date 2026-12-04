@@ -1,0 +1,48 @@
+#!/bin/bash
+# Le retour automatique de poser-parefeu (ADR-0052) : remettre l'etat
+# d'avant la pose, si personne ne l'a confirmee a temps.
+#
+# Arme par poser-parefeu (systemd-run), copie dans le dossier de la pose en
+# attente. Ne fait rien si la pose est confirmee. La confirmation et ce
+# script prennent le meme verrou : jamais les deux a la fois.
+#
+# Si la table d'avant ne revient pas, la table est retiree : un VPS ouvert,
+# que fail2ban garde, vaut mieux qu'un VPS dont on est enferme dehors.
+set -u
+export LC_ALL=C
+V=/var/lib/parefeu-cenacle
+A="$V/en-attente"
+T=inet
+N=cenacle_parefeu
+
+[ -d "$A" ] || exit 0
+exec 9> "$V/verrou"
+flock 9
+[ -d "$A" ] || exit 0
+[ -e "$A/confirme" ] && exit 0
+
+# La table d'avant, d'un bloc ; ou aucune, s'il n'y en avait pas.
+if [ -f "$A/table.nft" ]; then
+    if ! { echo "table $T $N"; echo "delete table $T $N"; cat "$A/table.nft"; } | nft -f -; then
+        nft delete table "$T" "$N" 2>/dev/null
+        touch "$A/table-d-avant-non-remise"
+    fi
+else
+    nft delete table "$T" "$N" 2>/dev/null
+fi
+
+if [ -f "$A/parefeu.nft" ]; then
+    cp -p "$A/parefeu.nft" /etc/parefeu-cenacle/parefeu.nft
+else
+    rm -f /etc/parefeu-cenacle/parefeu.nft
+fi
+if [ -f "$A/unite" ]; then
+    cp -p "$A/unite" /etc/systemd/system/parefeu-cenacle.service
+else
+    systemctl disable parefeu-cenacle.service >/dev/null 2>&1
+    rm -f /etc/systemd/system/parefeu-cenacle.service
+fi
+systemctl daemon-reload >/dev/null 2>&1
+
+# Garde la trace de ce qui a ete defait, pour comprendre apres.
+mv "$A" "$V/retour-$(date +%Y%m%d-%H%M%S)"

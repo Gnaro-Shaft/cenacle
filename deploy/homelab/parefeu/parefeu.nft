@@ -1,0 +1,40 @@
+#!/usr/sbin/nft -f
+# Le pare-feu des VPS (ADR-0052) : le port 22 ferme a Internet, ouvert au
+# tailnet. Pose : poser-parefeu ; voir README.md.
+#
+# Une table a elle, remplacee d'un bloc. Jamais « flush ruleset » : il
+# effacerait les regles de fail2ban et de Tailscale. Les deux lignes qui
+# suivent creent la table si elle manque, puis la retirent ; la definition la
+# remet. Le tout est UNE transaction de nft : la reposer ne double rien, et
+# une erreur n'en laisse rien.
+table inet cenacle_parefeu
+delete table inet cenacle_parefeu
+
+table inet cenacle_parefeu {
+	# Les ports de CE VPS, ouverts a Internet. Remplis par ouverts.nft,
+	# jamais ici : ils changent d'un VPS a l'autre.
+	set tcp_ouverts {
+		type inet_service
+	}
+	set udp_ouverts {
+		type inet_service
+	}
+
+	chain entree {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		ct state invalid drop
+		# Le tailnet, entier : la ronde, l'operateur, moi. iifname et non
+		# iif : au demarrage, tailscale0 n'existe pas encore.
+		iifname "tailscale0" accept
+		# IPv6 ne fonctionne pas sans ICMPv6 (voisins, routeurs, MTU).
+		meta l4proto { icmp, ipv6-icmp } accept
+		tcp dport @tcp_ouverts accept
+		udp dport @udp_ouverts accept
+		# Ce qui arrive ici est refuse : compte, jamais d'adresse.
+		counter comment "refus"
+	}
+}
+
+include "/etc/parefeu-cenacle/ouverts.nft"
