@@ -88,8 +88,11 @@ for f in "$D" "$OUV"; do
     [ "$PROPRIO" = root ] && (( (8#$MODE & 8#022) == 0 )) ||
         echec "$f doit etre a root, et ecrit par lui seul (il est a $PROPRIO, en $MODE)"
 done
-LIGNE='^add element inet cenacle_parefeu (tcp|udp)_ouverts \{ *[0-9]{1,5}( *, *[0-9]{1,5})* *\}$'
+# Jamais de zero en tete : nft lit 026 en octal, c'est-a-dire 22.
+PORT='[1-9][0-9]{0,4}'
+LIGNE="^add element inet cenacle_parefeu (tcp|udp)_ouverts \\{ *$PORT( *, *$PORT)* *\\}\$"
 N=0
+UDP=
 while IFS= read -r l || [ -n "$l" ]; do
     l="${l%%#*}"
     l="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$l")"
@@ -100,10 +103,14 @@ while IFS= read -r l || [ -n "$l" ]; do
         p=$((10#$p))
         (( p >= 1 && p <= 65535 )) || echec "$OUV : un port hors de 1 a 65535 ($p)"
         [ "$PROTO/$p" != tcp/22 ] || echec "$OUV ouvre tcp/22 a Internet : c'est ce que ce pare-feu ferme"
+        [ "$PROTO" = tcp ] || UDP="$UDP $p"
         N=$((N + 1))
     done
 done < "$OUV"
 ok "$N port(s) ouvert(s) a Internet, d'apres ouverts.nft"
+# Sans udp/68, un VPS en DHCP perdrait son bail des heures plus tard.
+[[ " $UDP " == *" 68 "* ]] ||
+    printf '  ATTENTION  %s\n' "udp/68 n'est pas ouvert : si ce VPS prend son adresse par DHCP, il la perdra au renouvellement"
 
 # </dev/null : ce script arrive par l'entree standard, apt ne doit pas la lire.
 command -v nft >/dev/null 2>&1 ||
@@ -119,7 +126,7 @@ nft -c -f "$A/neuf.nft" >/dev/null || defaire "nft refuse le nouveau pare-feu, a
 ok "nft accepte le pare-feu, avec ouverts.nft"
 
 # L'etat d'avant, garde pour le retour.
-nft list table inet cenacle_parefeu > "$A/table.nft" 2>/dev/null || rm -f "$A/table.nft"
+nft -n list table inet cenacle_parefeu > "$A/table.nft" 2>/dev/null || rm -f "$A/table.nft"
 [ ! -f "$D/parefeu.nft" ] || cp -p "$D/parefeu.nft" "$A/parefeu.nft"
 [ ! -f "$UNITE" ] || cp -p "$UNITE" "$A/unite"
 
@@ -128,17 +135,14 @@ systemd-run --quiet --unit=parefeu-cenacle-retour --on-active="${DELAI}s" /bin/b
     defaire "le retour automatique ne s'arme pas (systemctl list-timers : un autre attend-il ?)"
 ok "retour automatique arme : dans $DELAI s, sans confirmation"
 
-annuler() {
+# Charge seulement : rien n'est ecrit pour le demarrage avant la confirmation.
+# Un redemarrage pendant l'attente repart donc de l'etat d'avant.
+if ! nft -f "$A/neuf.nft"; then
     systemctl stop parefeu-cenacle-retour.timer >/dev/null 2>&1 || true
     bash "$A/retour"
-    echec "$1 — l'etat d'avant est remis"
-}
-install -m 644 -o root -g root "$A/neuf.nft" "$D/parefeu.nft"
-install -m 644 -o root -g root "$A/neuve.service" "$UNITE"
-nft -f "$D/parefeu.nft" || annuler "nft ne pose pas le pare-feu"
-systemctl daemon-reload || annuler "systemd ne relit pas les unites"
-systemctl enable parefeu-cenacle.service >/dev/null 2>&1 || annuler "l'unite ne s'active pas"
-ok "pare-feu pose, et remis a chaque demarrage"
+    echec "nft ne pose pas le pare-feu — l'etat d'avant est remis"
+fi
+ok "pare-feu charge ; il ne sera ecrit pour le demarrage qu'a la confirmation"
 
 if systemctl is-enabled nftables.service >/dev/null 2>&1 && grep -q 'flush ruleset' /etc/nftables.conf 2>/dev/null; then
     printf '  ATTENTION  %s\n' "nftables.service vide tout : « systemctl restart nftables » effacerait ce pare-feu, et fail2ban"
@@ -156,6 +160,9 @@ A="$V/en-attente"
 ok()    { printf '  ok     %s\n' "$1"; }
 echec() { printf '  ECHEC  %s\n' "$1" >&2; exit 1; }
 
+# Le meme verrou que le retour : l'un ou l'autre, jamais les deux a la fois.
+exec 9> "$V/verrou"
+flock 9
 [ -d "$A" ] || echec "plus rien en attente : le retour automatique est deja passe"
 # Ce qui est charge, pas ce qui est ecrit.
 REGLES="$(nft -n list table inet cenacle_parefeu)" || echec "la table cenacle_parefeu manque"
@@ -163,11 +170,19 @@ grep -q 'policy drop;' <<< "$REGLES" || echec "l'entree n'est pas fermee par def
 grep -qF 'iifname "tailscale0" accept' <<< "$REGLES" || echec "le tailnet n'est pas ouvert"
 TCP="$(nft -n list set inet cenacle_parefeu tcp_ouverts | sed -n '/elements/,/}/p')"
 ! grep -qw '22' <<< "$TCP" || echec "tcp/22 est ouvert a Internet"
+ok "charge : ferme par defaut, le tailnet ouvert, tcp/22 absent"
+
+# Ecrit pour le demarrage, maintenant seulement. Un echec d'ici la fin laisse
+# le retour passer : il remet aussi ces fichiers.
+install -m 644 -o root -g root "$A/neuf.nft" /etc/parefeu-cenacle/parefeu.nft
+install -m 644 -o root -g root "$A/neuve.service" /etc/systemd/system/parefeu-cenacle.service
+systemctl daemon-reload >/dev/null 2>&1 || echec "systemd ne relit pas les unites"
+systemctl enable parefeu-cenacle.service >/dev/null 2>&1 || echec "l'unite ne s'active pas"
 systemctl is-enabled parefeu-cenacle.service >/dev/null 2>&1 ||
     echec "l'unite n'est pas activee : le pare-feu ne reviendrait pas au demarrage"
-ok "charge : ferme par defaut, le tailnet ouvert, tcp/22 absent ; l'unite activee"
+ok "ecrit pour le demarrage, l'unite activee"
 
-# « confirme » d'abord : si le minuteur part entre-temps, le retour le lit.
+# Sous le verrou : un retour qui partirait maintenant attend, puis lit « confirme ».
 touch "$A/confirme"
 systemctl stop parefeu-cenacle-retour.timer >/dev/null 2>&1 || true
 mv "$A" "$V/avant-$(date +%Y%m%d-%H%M%S)"

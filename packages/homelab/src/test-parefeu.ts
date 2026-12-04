@@ -92,7 +92,7 @@ export function reset(box: Box): void {
     mkdir -p /etc/systemd/system && mkdir -m 755 /etc/parefeu-cenacle
     install -m 644 ${P}/ouverts.exemple.nft /etc/parefeu-cenacle/ouverts.nft
     if ip link show ts-cache >/dev/null 2>&1; then ip link set ts-cache name tailscale0; ip link set tailscale0 up; fi
-    ip -n dehors link set eth0-d up; true`);
+    ip -n dehors link set eth0-d up; ip -n dehors -6 addr add 2001:db8::2/64 dev eth0-d nodad 2>/dev/null; true`);
 }
 
 /** poser-parefeu, after an optional shell setup, with env assignments before it. */

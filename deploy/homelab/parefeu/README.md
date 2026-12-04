@@ -25,6 +25,12 @@ Les refus sont comptés (`nft list table inet cenacle_parefeu`, la ligne `commen
 
 **Ne pas couper la branche sur laquelle on est assis.** La pose refuse si sa propre session SSH n'arrive pas par le tailnet.
 
+**nft lit un zéro en tête en octal.** `026`, pour lui, c'est 22. La pose refuse tout port écrit avec un zéro en tête, même un `080` sans danger.
+
+**Au démarrage, nft ne relit pas les garde-fous.** Un `ouverts.nft` modifié à la main après la pose n'est plus contrôlé. S'il porte une faute, nft refuse tout le fichier : le VPS démarre **sans** pare-feu, port 22 ouvert, fail2ban seul. C'est le sens choisi : ouvert plutôt qu'enfermé dehors. Après toute modification, reposer avec `poser-parefeu`.
+
+**udp/68, le DHCP.** Sans lui, un VPS qui prend son adresse par DHCP la perdrait au renouvellement, des heures après la pose. La pose avertit s'il manque.
+
 ## Poser
 
 **D'abord, sur le VPS**, sa liste de ports, d'après `ouverts.exemple.nft` :
@@ -48,10 +54,12 @@ Le compte a `sudo` sans mot de passe, comme pour fail2ban. Le script :
 
 1. refuse, avant de rien poser : une session hors du tailnet, pas de `tailscale0`, Docker, une pose qui attend déjà, un `ouverts.nft` qui porte autre chose que des ports, ouvre tcp/22, ou s'écrit par un autre que root ;
 2. fait juger le nouveau pare-feu par nft (`nft -c`) ;
-3. **arme un retour automatique**, puis pose, et active l'unité ;
-4. ouvre une **nouvelle** connexion SSH — jamais une connexion partagée, qui passerait même si le chemin était coupé. Par elle, il vérifie ce qui est chargé, puis confirme.
+3. **arme un retour automatique**, puis charge le pare-feu — sans rien écrire pour le démarrage ;
+4. ouvre une **nouvelle** connexion SSH — jamais une connexion partagée, qui passerait même si le chemin était coupé. Par elle, il vérifie ce qui est chargé, écrit le pare-feu pour le démarrage, active l'unité, puis confirme.
 
-Sans confirmation sous 5 minutes (`PAREFEU_DELAI`, en secondes), l'état d'avant revient seul : l'ancienne table, ou aucune. La trace de ce qui a été défait reste dans `/var/lib/parefeu-cenacle/retour-<date>/` ; celle d'une pose confirmée, dans `avant-<date>/`.
+Sans confirmation sous 5 minutes (`PAREFEU_DELAI`, en secondes), l'état d'avant revient seul : l'ancienne table, ou aucune. Si l'ancienne table ne revient pas, la table est retirée : ouvert plutôt qu'enfermé dehors. La confirmation et le retour prennent le même verrou : jamais les deux à la fois.
+
+**Un redémarrage pendant l'attente** repart de l'état d'avant : rien n'était écrit pour le démarrage. Le retour, lui, ne survit pas au redémarrage, et `en-attente` reste : la pose suivante le refuse. Le retirer à la main (`sudo rm -r /var/lib/parefeu-cenacle/en-attente`), puis reposer. La trace de ce qui a été défait reste dans `/var/lib/parefeu-cenacle/retour-<date>/` ; celle d'une pose confirmée, dans `avant-<date>/`.
 
 ## Éprouver
 
@@ -63,9 +71,11 @@ deploy/homelab/parefeu/eprouver-parefeu.sh <compte@vps> <compte@autre-vps>
 
 L'autre VPS sert de témoin. Pour chaque adresse publique du VPS, lue sur lui : le contrôle d'abord — le VPS répond-il au ping du témoin ? Sinon, rien à juger. Puis **une** connexion au port 22, sans authentification.
 
-- fermé partout où l'on a pu juger : code 0 ;
+- fermé sur **chaque** adresse publique : code 0 ;
 - le 22 répond : **ECHEC**, code 1 ;
-- aucune adresse joignable depuis le témoin : « rien à juger », code 3. Jamais « fermé ».
+- une adresse au moins n'a pas pu être jugée — souvent l'IPv6, quand le témoin n'en a pas : code 3, avec ce qui a été jugé. Jamais « fermé » pour ce qui ne l'a pas été.
+
+« Fermé » peut aussi venir d'ailleurs : un bannissement du témoin par fail2ban, un filtre de l'hébergeur. Avant d'y croire, vérifier sur le VPS que le témoin n'est pas banni : `sudo fail2ban-client banned <adresse du témoin>` doit répondre 0.
 
 Si le pare-feu laissait passer cette connexion, fail2ban la compterait au plus une fois pour le témoin. Il en faut quatre pour bannir.
 

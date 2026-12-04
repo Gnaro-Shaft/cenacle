@@ -13,8 +13,14 @@
 # pare-feu la laissait passer, fail2ban la compterait au plus une fois pour le
 # temoin : il en faut quatre pour bannir.
 #
-# Codes : 0 ferme partout ou l'on a pu juger ; 1 ECHEC ; 2 usage ;
-# 3 rien a juger (aucune adresse joignable depuis le temoin).
+# « Ferme » peut aussi venir d'ailleurs : un bannissement du temoin par
+# fail2ban, un filtre de l'hebergeur. Le temoin ne doit pas etre banni :
+# sudo fail2ban-client banned <adresse du temoin>, sur le VPS, doit dire 0.
+#
+# Codes : 0 ferme sur CHAQUE adresse publique ; 1 ECHEC ; 2 usage ;
+# 3 pas jugee partout (une adresse injoignable depuis le temoin, souvent
+# l'IPv6 d'un temoin qui n'en a pas) — jamais « ferme » pour ce qui n'a pas
+# ete juge.
 set -euo pipefail
 export LC_ALL=C
 
@@ -47,7 +53,9 @@ PUBLIQUES="$(awk '$2 != "tailscale0" && ($3 == "inet" || $3 == "inet6") { sub(/\
 echo "-- depuis le temoin, par Internet --"
 JUGEES=0
 ECHECS=0
+TOUTES=0
 for a in $PUBLIQUES; do
+    TOUTES=$((TOUTES + 1))
     [[ "$a" =~ ^[0-9.]+$ || "$a" =~ ^[0-9A-Fa-f:]+$ ]] || {
         info "une adresse hors forme, laissee"
         continue
@@ -67,5 +75,8 @@ TEMOIN
 done
 
 [ "$ECHECS" -eq 0 ] || exit 1
-[ "$JUGEES" -gt 0 ] || exit 3
-echo "Ferme a Internet, sur $JUGEES adresse(s)."
+if [ "$JUGEES" -lt "$TOUTES" ]; then
+    echo "Ferme sur $JUGEES adresse(s), NON JUGE sur $((TOUTES - JUGEES)) : l'epreuve n'est pas complete."
+    exit 3
+fi
+echo "Ferme a Internet, sur ses $JUGEES adresse(s) publique(s)."

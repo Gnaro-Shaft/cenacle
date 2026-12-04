@@ -44,6 +44,16 @@ describe.skipIf(!docker)("the automatic return", { timeout: 60_000 }, () => {
     expect(r.err).toMatch(/pas de confirmation : l'etat d'avant revient seul/);
     expect(table(box)).toMatch(/policy drop;/);
     expect(reaches(box, "dehors", V4, 22)).toBe(false);
+    // While it waits, nothing is written for boot: a reboot now would come
+    // back to the state before, not to an unconfirmed firewall.
+    expect(
+      existing(
+        box,
+        "/etc/parefeu-cenacle/parefeu.nft",
+        "/etc/systemd/system/parefeu-cenacle.service",
+      ),
+    ).toEqual([]);
+    expect(enabled(box)).toBe(false);
 
     wait(4);
     expect(table(box)).toBe("");
@@ -89,6 +99,38 @@ describe.skipIf(!docker)("the automatic return", { timeout: 60_000 }, () => {
     wait(4);
     expect(table(box)).toBe("");
     expect(traces("retour")).toHaveLength(1);
+    // What the confirmation had written for boot is taken back too.
+    expect(
+      existing(
+        box,
+        "/etc/parefeu-cenacle/parefeu.nft",
+        "/etc/systemd/system/parefeu-cenacle.service",
+      ),
+    ).toEqual([]);
+  });
+
+  it("the return waits for a confirmation under way, then sees it", () => {
+    reset(box);
+    expect(poser(box, "PAREFEU_DELAI=2 FAUX_SSH_RATE=2").code).toBe(1);
+    // A confirmation that holds the lock past the delay, then confirms.
+    box.sh(
+      `setsid -f flock ${V}/verrou bash -c 'sleep 4; touch ${V}/en-attente/confirme' </dev/null >/dev/null 2>&1`,
+    );
+    wait(6);
+    expect(table(box)).toMatch(/policy drop;/);
+    expect(traces("retour")).toEqual([]);
+  });
+
+  it("a table before that cannot come back: the table goes — open rather than shut out", () => {
+    reset(box);
+    expect(poser(box).code).toBe(0);
+    box.sh("rm -f /tmp/n-ssh");
+    expect(poser(box, "PAREFEU_DELAI=3 FAUX_SSH_RATE=2").code).toBe(1);
+    box.sh(`echo 'ceci nest pas du nft' >> ${V}/en-attente/table.nft`);
+    wait(5);
+    expect(table(box)).toBe("");
+    expect(reaches(box, "dehors", V4, 22)).toBe(true);
+    expect(box.sh(`ls ${V}/retour-*/table-d-avant-non-remise`).code).toBe(0);
   });
 
   it("a confirmed pose stays when the delay is over", () => {
@@ -166,6 +208,18 @@ describe.skipIf(!docker)("eprouver-parefeu.sh, from the other VPS", { timeout: 6
     expect(r.code).toBe(1);
     expect(r.err).toContain(`${V4} : le port 22 repond depuis Internet`);
     expect(r.err).toContain(`${V6} : le port 22 repond depuis Internet`);
+  });
+
+  it("one address judged, the other not: never 'closed' for all", () => {
+    reset(box);
+    expect(poser(box).code).toBe(0);
+    // A witness without IPv6, as is common.
+    box.sh("ip -n dehors -6 addr del 2001:db8::2/64 dev eth0-d");
+    const r = eprouver();
+    expect(r.code).toBe(3);
+    expect(r.out).toContain(`ok     ${V4} : le VPS repond au ping, pas son port 22`);
+    expect(r.out).toMatch(/NON JUGE sur 1/);
+    expect(r.out).not.toMatch(/Ferme a Internet/);
   });
 
   it("a witness that cannot even ping: nothing to judge, never 'closed'", () => {

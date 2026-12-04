@@ -3,8 +3,11 @@
 # d'avant la pose, si personne ne l'a confirmee a temps.
 #
 # Arme par poser-parefeu (systemd-run), copie dans le dossier de la pose en
-# attente. Ne fait rien si la pose est confirmee : la confirmation pose
-# « confirme » avant d'arreter le minuteur, et ce script le lit d'abord.
+# attente. Ne fait rien si la pose est confirmee. La confirmation et ce
+# script prennent le meme verrou : jamais les deux a la fois.
+#
+# Si la table d'avant ne revient pas, la table est retiree : un VPS ouvert,
+# que fail2ban garde, vaut mieux qu'un VPS dont on est enferme dehors.
 set -u
 export LC_ALL=C
 V=/var/lib/parefeu-cenacle
@@ -13,11 +16,17 @@ T=inet
 N=cenacle_parefeu
 
 [ -d "$A" ] || exit 0
+exec 9> "$V/verrou"
+flock 9
+[ -d "$A" ] || exit 0
 [ -e "$A/confirme" ] && exit 0
 
 # La table d'avant, d'un bloc ; ou aucune, s'il n'y en avait pas.
 if [ -f "$A/table.nft" ]; then
-    { echo "table $T $N"; echo "delete table $T $N"; cat "$A/table.nft"; } | nft -f -
+    if ! { echo "table $T $N"; echo "delete table $T $N"; cat "$A/table.nft"; } | nft -f -; then
+        nft delete table "$T" "$N" 2>/dev/null
+        touch "$A/table-d-avant-non-remise"
+    fi
 else
     nft delete table "$T" "$N" 2>/dev/null
 fi

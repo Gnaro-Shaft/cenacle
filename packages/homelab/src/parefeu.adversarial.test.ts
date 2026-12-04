@@ -135,6 +135,16 @@ X`);
     expect(rules(table(box))).toBe(once);
   });
 
+  it("warns when udp/68 is missing: a VPS on DHCP would lose its address", () => {
+    reset(box);
+    ouverts(box, "add element inet cenacle_parefeu udp_ouverts { 41641 }");
+    const r = poser(box);
+    expect(r.code, r.out + r.err).toBe(0);
+    expect(r.out).toMatch(/ATTENTION .*udp\/68 n'est pas ouvert/);
+    reset(box);
+    expect(poser(box).out).not.toMatch(/udp\/68/);
+  });
+
   it("a comment after a list is no port", () => {
     reset(box);
     ouverts(box, "add element inet cenacle_parefeu tcp_ouverts { 443 } # 22 un jour ?");
@@ -253,10 +263,21 @@ describe.skipIf(!docker)(
         "add element inet cenacle_parefeu tcp_ouverts {80,443,22}",
         /ouvre tcp\/22/,
       ],
+      // nft reads a leading zero as octal: 026 is 22, 0x16 too.
       [
-        "tcp/22 written 022",
-        "add element inet cenacle_parefeu tcp_ouverts { 022 }",
-        /ouvre tcp\/22/,
+        "tcp/22 written 026, octal",
+        "add element inet cenacle_parefeu tcp_ouverts { 443, 026 }",
+        /pas une liste/,
+      ],
+      [
+        "tcp/22 written 0x16",
+        "add element inet cenacle_parefeu tcp_ouverts { 0x16 }",
+        /pas une liste/,
+      ],
+      [
+        "a harmless 080, refused all the same",
+        "add element inet cenacle_parefeu tcp_ouverts { 080 }",
+        /pas une liste/,
       ],
       ["the whole ruleset emptied", "flush ruleset", /pas une liste de ports/],
       [
@@ -284,7 +305,7 @@ describe.skipIf(!docker)(
         "add element inet cenacle_parefeu tcp_ouverts { }",
         /pas une liste de ports/,
       ],
-      ["port 0", "add element inet cenacle_parefeu udp_ouverts { 0 }", /hors de 1 a 65535/],
+      ["port 0", "add element inet cenacle_parefeu udp_ouverts { 0 }", /pas une liste de ports/],
       ["port 70000", "add element inet cenacle_parefeu udp_ouverts { 70000 }", /hors de 1 a 65535/],
     ])("an ouverts.nft with %s", (_what, body, said) => {
       reset(box);
