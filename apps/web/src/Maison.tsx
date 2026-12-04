@@ -3,7 +3,8 @@
  * it is. A new demand is typed here (or on Telegram, /maison), then corrected
  * and accepted on its card. The rule is said where I type: no client's name,
  * no mail's content — the text goes to a model abroad, through the house.
- * Read when the tab opens, then every 30 seconds while it stays open.
+ * Read when the tab opens, then every 30 seconds while it stays open. Its
+ * « Tableau » (ADR-0053): costs, tickets and alerts, as the ronde left them.
  */
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "./api.ts";
@@ -11,6 +12,7 @@ import { DemandeCard } from "./DemandeCard.tsx";
 import { creerDemande, getLiaison, type LiaisonView } from "./liaison-api.ts";
 import { MaisonAttentes } from "./MaisonAttentes.tsx";
 import { formBlocker, lectureLabel } from "./maison-rules.ts";
+import { Tableau } from "./Tableau.tsx";
 import { forgetToken } from "./token.ts";
 
 const REFRESH_MS = 30_000;
@@ -147,6 +149,8 @@ export function Maison({ token, onLost }: { readonly token: string; readonly onL
         <NouvelleDemande dossiers={view.dossiers} token={token} onDone={done} />
       )}
       <MaisonAttentes a={view.attentes} now={now} />
+      {/* Its costs, tickets and alerts (ADR-0053), read apart from the demands. */}
+      <Tableau token={token} now={now} onLost={onLost} />
       <p className="lecture">{lectureLabel(view.lecture, now)}</p>
       {view.demandes.length === 0 ? (
         <p className="bloc">Aucune demande ces 30 derniers jours.</p>

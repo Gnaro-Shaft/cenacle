@@ -24,6 +24,8 @@ export const BACKUP_SOURCES = [
   // The house's nightly backup, and the guard of its decision store (ADR-0051).
   "maison-sauvegarde",
   "maison-magasin",
+  // The house's nightly ticket purge (ADR-0053).
+  "maison-purge-tickets",
 ] as const;
 export type BackupSource = (typeof BACKUP_SOURCES)[number];
 
@@ -36,7 +38,10 @@ export interface SourceFacts {
   readonly name: string;
   /** Its writer runs each night, or each week (ADR-0047). */
   readonly rhythm: "nightly" | "weekly";
-  /** Its findings: a backup lost comes with the morning report (ADR-0043); a bad week of the house, less (ADR-0047). */
+  /**
+   * Its findings: a backup lost comes with the morning report (ADR-0043); a
+   * bad week of the house, or a purge refused, less (ADR-0047, ADR-0053).
+   */
   readonly severity: Severity;
 }
 
@@ -66,6 +71,11 @@ export const SOURCE_FACTS: Readonly<Record<BackupSource, SourceFacts>> = {
   // Folders 0755, files 0644: read without sudo, like Legion's (ADR-0051).
   "maison-sauvegarde": nightly("maison-sauvegarde", "sauvegarde de la maison"),
   "maison-magasin": nightly("maison-magasin", "magasin de la maison"),
+  // A purge refused keeps a ticket a few days too long, loses nothing (ADR-0053): medium.
+  "maison-purge-tickets": {
+    ...nightly("maison-purge-tickets", "purge des tickets de la maison"),
+    severity: "moyen",
+  },
 };
 
 export type BackupState =
@@ -82,8 +92,9 @@ export type BackupState =
     };
 
 /** A backup key: sauvegarde.<source>.<field>. */
-export const BACKUP_KEY =
-  /^sauvegarde\.(copie-dumps|veiller-sauvegardes|copie-bases|myriade-base|copie-cenacle|maison|maison-sauvegarde|maison-magasin)\.(lecture|verdict|instant|depuis|motifs)$/;
+export const BACKUP_KEY = new RegExp(
+  `^sauvegarde\\.(${BACKUP_SOURCES.join("|")})\\.(lecture|verdict|instant|depuis|motifs)$`,
+);
 
 const MAX_INSTANT = 99_999_999_999;
 const MAX_MOTIFS = 1000;

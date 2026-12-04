@@ -21,6 +21,7 @@ import type { ParcView } from "./parc.ts";
 import type { ProposalsService } from "./proposals-service.ts";
 import { mountProspection } from "./prospection-routes.ts";
 import type { ProspectionService } from "./prospection-service.ts";
+import type { TableauView } from "./tableau.ts";
 import { type ReadAfter, watchAgent, watchAgents } from "./watch.ts";
 
 const AGENT_RULE = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -39,6 +40,8 @@ export interface AppDeps {
   readonly prospection?: ProspectionService;
   /** The Parc tab (parc.ts): what Cénacle knows of the machines; absent, the route says so. */
   readonly parc?: () => Promise<ParcView>;
+  /** The Maison tab's « Tableau » (ADR-0053): the ronde's file only; absent, the route says so. */
+  readonly tableau?: () => Promise<TableauView>;
   /** The agenda (ADR-0042), read at each call, nothing kept; absent, the route says so. */
   readonly agenda?: (days: number) => Promise<AgendaView>;
   /** The « Maison » tab (ADR-0048): my demands to the house; absent, its routes say so. */
@@ -85,6 +88,7 @@ export function createApp(deps: AppDeps): Hono {
   app.use("/api/prospection", tokenGuard(deps.guard));
   app.use("/api/prospection/*", tokenGuard(deps.guard));
   app.use("/api/parc", tokenGuard(deps.guard));
+  app.use("/api/maison/*", tokenGuard(deps.guard));
   app.use("/api/agenda", tokenGuard(deps.guard));
   app.use("/api/liaison", tokenGuard(deps.guard));
   app.use("/api/liaison/*", tokenGuard(deps.guard));
@@ -96,6 +100,11 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await deps.parc());
   });
   // The agenda (ADR-0042): ?jours=1…31, 7 by default; the answer lives the time of the request.
+  app.get("/api/maison/tableau", async (c) => {
+    if (deps.tableau === undefined) return c.json({ error: "le tableau n'est pas branché" }, 503);
+    return c.json(await deps.tableau());
+  });
+
   app.get("/api/agenda", async (c) => {
     const raw = c.req.query("jours") ?? String(DEFAULT_DAYS);
     const days = /^\d{1,2}$/.test(raw) ? Number(raw) : 0;

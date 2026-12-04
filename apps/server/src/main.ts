@@ -68,6 +68,7 @@ import { createParc, verdictFile } from "./parc.ts";
 import { createProposalsService } from "./proposals-service.ts";
 import { createProspectionService } from "./prospection-service.ts";
 import { createProxmox, getJson, proxmoxConfig } from "./proxmox.ts";
+import { createTableau } from "./tableau.ts";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.CENACLE_API_PORT ?? 8787);
@@ -147,6 +148,11 @@ const agenda = createAgenda({
   log: (line) => console.error(line),
 });
 
+// The ronde's file (ADR-0040), read at each request by the Parc and the Maison's tableau.
+const machines = createMachines({
+  readFile: verdictFile(RONDE_BULLETINS_PATH),
+  now: () => Date.now(),
+});
 const app = createApp({
   readAfter: (agent, afterId) => journal.read({ agent, afterId, limit: 1000 }),
   guard: defaultGuardConfig(token, PORT, { devPage: WEB_DEV }),
@@ -158,16 +164,15 @@ const app = createApp({
     readVerdict: (source) => verdictFile(RONDE_SOURCES[source].path)(),
     now: () => new Date(),
     // The ronde's file (ADR-0040): the page's server reads no machine itself.
-    machines: createMachines({
-      readFile: verdictFile(RONDE_BULLETINS_PATH),
-      now: () => Date.now(),
-    }),
+    machines,
     proxmox: createProxmox({
       config: () => proxmoxConfig(process.env),
       get: getJson,
       now: () => Date.now(),
     }),
   }),
+  // The house's tableau (ADR-0053): the same file, no Proxmox call.
+  tableau: createTableau(machines),
   // The agenda (ADR-0042): read on demand from my calendars' servers, nothing kept.
   agenda,
   prospection: createProspectionService({

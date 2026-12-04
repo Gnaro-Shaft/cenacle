@@ -34,9 +34,10 @@ const COMMANDS: Readonly<Record<string, string>> = {
   "copie-cenacle": "cat /var/lib/copie-cenacle/verdict",
   // The house's weekly quality verdict, in a folder closed to all but root (ADR-0047).
   maison: "sudo cat /var/lib/maison/mesure/verdict",
-  // The house's backup and store guard, 0755 and 0644: no sudo (ADR-0051).
+  // The house's backup, store guard and ticket purge, 0755 and 0644: no sudo (ADR-0051, ADR-0053).
   "maison-sauvegarde": "cat /var/lib/maison-sauvegarde/verdict",
   "maison-magasin": "cat /var/lib/maison-magasin/verdict",
+  "maison-purge-tickets": "cat /var/lib/maison-purge-tickets/verdict",
 };
 const commandFor = (source: string) =>
   (Object.hasOwn(COMMANDS, source) ? COMMANDS[source] : null) ?? null;
@@ -90,6 +91,10 @@ function shownLine(machine: string, b: BackupView, now: number): BackupLine {
   };
 }
 
+/** One source's line, in the ronde's words: judged, or shown only (the Maison's alerts too, ADR-0053). */
+export const backupLine = (machine: string, b: BackupView, now: number): BackupLine =>
+  b.judgment === "non-declaree" ? shownLine(machine, b, now) : judgedLine(machine, b, now);
+
 type MachineEntry = NonNullable<ParcView["machines"]>["machines"][number];
 
 function linesOf(m: MachineEntry, now: number): BackupLine[] {
@@ -116,9 +121,7 @@ function linesOf(m: MachineEntry, now: number): BackupLine[] {
       },
     ];
   }
-  return m.backups.map((b) =>
-    b.judgment === "non-declaree" ? shownLine(m.name, b, now) : judgedLine(m.name, b, now),
-  );
+  return m.backups.map((b) => backupLine(m.name, b, now));
 }
 
 export interface BackupsSection {

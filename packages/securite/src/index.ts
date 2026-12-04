@@ -9,6 +9,18 @@ export {
 } from "./bulletin-backups.ts";
 export type { BulletinHealth, ListeningPort, PortScope } from "./bulletin-health.ts";
 export {
+  type PeriodCosts,
+  parseTableau,
+  TABLEAU_FIELDS,
+  TABLEAU_PERIODS,
+  TABLEAU_TICKETS,
+  type TableauField,
+  type TableauNumbers,
+  type TableauPeriod,
+  type TableauState,
+  type TableauTicket,
+} from "./bulletin-tableau.ts";
+export {
   BULLETIN_DAYS,
   BULLETIN_FEEDS,
   BulletinConfigError,
@@ -225,6 +237,15 @@ export {
   type RondeSource,
   type SourceFacts,
 } from "./ronde-source.ts";
+export {
+  expectsTableau,
+  type FileTableau,
+  judgeTableau,
+  TABLEAU_FUTURE_MS,
+  TABLEAU_JUDGMENTS,
+  TABLEAU_STALE_MS,
+  type TableauJudgment,
+} from "./ronde-tableau.ts";
 export { type NamedVerdict, RONDE_VERDICT_PATH, verdictText } from "./ronde-verdict.ts";
 export {
   answerOf,

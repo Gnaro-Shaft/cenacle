@@ -12,6 +12,7 @@ import {
   failureVerdict,
   fileBackups,
   judge,
+  judgeTableau,
   type MachineRead,
   type MachineUnread,
   measuresOnly,
@@ -101,6 +102,8 @@ async function readOne(machine: ParkMachine, config: ParkConfig, deps: PassDeps)
       bulletin: measuresOnly(bulletin),
       declared,
       backups: judged === null ? null : fileBackups(judged),
+      // The house's tableau (ADR-0053): judged, never a motif of the verdict.
+      tableau: judgeTableau(bulletin, declared),
     },
     note: null,
   };

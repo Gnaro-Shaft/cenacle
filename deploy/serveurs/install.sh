@@ -64,7 +64,12 @@ else
   done
 fi
 # The bulletin (ADR-0039, ADR-0040): read-only — the account runs it itself,
-# and it goes through sudo only for the two list-only commands below.
+# and it goes through sudo only for the two list-only commands below. Its
+# part (ADR-0053) goes in first, root-owned and not executable: a bulletin
+# never runs here without the part it loads.
+install -d -m 0755 -o root -g root /usr/local/lib/cenacle
+install -m 0644 -o root -g root "$here/cenacle-bulletin-verdicts" \
+  /usr/local/lib/cenacle/cenacle-bulletin-verdicts
 install -m 0755 -o root -g root "$here/cenacle-bulletin" /usr/local/bin/cenacle-bulletin
 
 if [ "$only_bulletin" = 0 ]; then
