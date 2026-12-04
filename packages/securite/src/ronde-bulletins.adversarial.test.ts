@@ -44,6 +44,7 @@ const FILE: RondeBulletins = {
       bulletin: measuresOnly(parseBulletin(V2)),
       declared: [],
       backups: null,
+      tableau: null,
     },
     { name: "beta", read: "injoignable", declared: [] },
     { name: "gamma", read: "autre-hote", declared: [] },

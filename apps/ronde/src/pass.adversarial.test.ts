@@ -2,6 +2,12 @@
 // read-only key, the fingerprint pinned, never an action key; each judged on
 // its own — a machine that fails is MALADE with its reason, never SAIN, and
 // never holds the others back; the page is given measures only.
+import {
+  parseRondeBulletins,
+  TABLEAU_FIELDS,
+  TABLEAU_PERIODS,
+  TABLEAU_TICKETS,
+} from "@cenacle/securite";
 import { describe, expect, it } from "vitest";
 import { type PassDeps, runPass } from "./pass.ts";
 import type { Run } from "./ssh.ts";
@@ -262,5 +268,68 @@ describe("the backups, for the page (ADR-0043, S2b)", () => {
       read: "autre-hote",
       declared: ["copie-dumps", "myriade-base"],
     });
+  });
+});
+
+describe("the house's tableau, for the page (ADR-0053)", () => {
+  /** The bulletin's instant is 1794679266: the tableau's age is measured from it. */
+  const v4 = (host: string, tableauAt: number | null) =>
+    bulletin(host)
+      .replace("version=2", "version=4")
+      .replace(
+        "fin=1",
+        [
+          ...(tableauAt === null
+            ? []
+            : [
+                `tableau.instant=${tableauAt}`,
+                ...TABLEAU_PERIODS.flatMap((p) => TABLEAU_FIELDS.map((f) => `tableau.${f}.${p}=7`)),
+                ...TABLEAU_TICKETS.map((t) => `tableau.tickets.${t}=3`),
+              ]),
+          "fin=1",
+        ].join("\n"),
+      );
+  const house = CONFIG.replace(
+    'hote = "alpha-host"',
+    'hote = "alpha-host"\nsauvegardes = ["maison"]',
+  );
+  const pass = (tableauAt: number | null, config = house) =>
+    setup(
+      { ...healthy, "alpha.exemple.test": { code: 0, out: v4("alpha-host", tableauAt) } },
+      { readConfig: () => config },
+    ).pass();
+
+  it("fresh: its numbers in the page's file, read back as written; never a motif", async () => {
+    const r = await pass(1_794_679_266 - 3 * 3600);
+    const alpha = r.bulletins.machines[0];
+    expect(alpha).toMatchObject({
+      tableau: { judgment: "sain", at: (1_794_679_266 - 10_800) * 1000 },
+    });
+    expect(alpha?.read === "ok" && alpha.tableau?.numbers?.costs.s4.cout).toBe(7);
+    expect(parseRondeBulletins(JSON.stringify(r.bulletins))).toEqual(r.bulletins);
+    // Only the house's measure, absent here, says anything: the tableau never.
+    expect(r.hosts[0]?.motifs).toEqual(["sauvegarde maison sans verdict"]);
+  });
+
+  it("a second over 3 hours: stale, no number in the file", async () => {
+    const r = await pass(1_794_679_266 - 3 * 3600 - 1);
+    expect(r.bulletins.machines[0]).toMatchObject({
+      tableau: { judgment: "perime", numbers: null },
+    });
+    expect(r.hosts[0]?.motifs).toEqual(["sauvegarde maison sans verdict"]);
+    expect(JSON.stringify(r.bulletins)).not.toContain('"cout"');
+  });
+
+  it("the house declared, no tableau recited: absent", async () => {
+    const r = await pass(null);
+    expect(r.bulletins.machines[0]).toMatchObject({ tableau: { judgment: "absent" } });
+  });
+
+  it("a machine that is not the house, reciting none: no tableau at all", async () => {
+    const r = await setup(healthy).pass();
+    expect(r.bulletins.machines.map((m) => (m.read === "ok" ? m.tableau : "?"))).toEqual([
+      null,
+      null,
+    ]);
   });
 });

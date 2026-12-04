@@ -46,6 +46,7 @@ const bulletin = (backups: readonly BackupState[] | null): Bulletin => ({
   disks: [{ mount: "/", percent: 41, kilobytes: 1000 }],
   health: null,
   backups,
+  tableau: null,
 });
 
 describe("one judgment per source", () => {
@@ -124,9 +125,17 @@ const FILE: RondeBulletins = {
       bulletin: measuresOnly(B3),
       declared: DECLARED,
       backups: fileBackups(backupJudgments(B3, DECLARED) ?? []),
+      tableau: null,
     },
     { name: "beta", read: "injoignable", declared: ["copie-dumps"] },
-    { name: "gamma", read: "ok", bulletin: measuresOnly(B3), declared: [], backups: null },
+    {
+      name: "gamma",
+      read: "ok",
+      bulletin: measuresOnly(B3),
+      declared: [],
+      backups: null,
+      tableau: null,
+    },
   ],
 };
 type Json = Record<string, unknown>;
@@ -171,6 +180,8 @@ describe("in the file, written then read back", () => {
         bulletin: measuresOnly(b),
         declared: all,
         backups: fileBackups(backupJudgments(b, all) ?? []),
+        // A machine of the house: its tableau is expected, here not recited.
+        tableau: { judgment: "absent" as const, at: null, numbers: null },
       })),
     };
     expect(parseRondeBulletins(JSON.stringify(big))).toEqual(big);

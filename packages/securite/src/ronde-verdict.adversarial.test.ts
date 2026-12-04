@@ -168,6 +168,7 @@ describe("one machine can never make the whole verdict unreadable", () => {
         ports: recited,
       },
       backups: null,
+      tableau: null,
     };
     const expect_ = {
       hostname: "alpha-host",

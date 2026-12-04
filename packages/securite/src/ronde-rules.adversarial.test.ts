@@ -23,6 +23,7 @@ const BASE: Bulletin = {
     ports: [{ scope: "autre", protocol: "tcp", port: 22 }],
   },
   backups: null,
+  tableau: null,
 };
 const EXPECT: MachineExpectation = {
   hostname: "alpha-host",

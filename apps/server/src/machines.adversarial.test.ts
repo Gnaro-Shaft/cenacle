@@ -32,6 +32,7 @@ const FILE = {
           motifs: 0,
         },
       ],
+      tableau: null,
     },
     { name: "beta", read: "injoignable", declared: ["copie-dumps"] },
   ],

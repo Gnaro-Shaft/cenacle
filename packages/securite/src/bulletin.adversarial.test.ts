@@ -45,6 +45,7 @@ describe("a bulletin as the script recites it", () => {
       ],
       health: null,
       backups: null,
+      tableau: null,
     });
   });
 

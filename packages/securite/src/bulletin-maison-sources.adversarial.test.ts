@@ -223,7 +223,8 @@ describe.skipIf(!docker)("the bulletin reads the house's backup and store", () =
   });
 
   it("read as the account, never through sudo", () => {
-    const script = sh("cat /usr/local/bin/cenacle-bulletin").out;
+    // Read by the bulletin's part (ADR-0053), where install.sh puts it.
+    const script = sh("cat /usr/local/lib/cenacle/cenacle-bulletin-verdicts").out;
     const lines = script.split("\n").filter((l) => /maison-(sauvegarde|magasin)/.test(l));
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.some((l) => /\bsudo\b/.test(l))).toBe(false);

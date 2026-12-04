@@ -159,6 +159,6 @@ describe("the backups of a version 3 bulletin", () => {
   });
 
   it("an unknown version is unreadable", () => {
-    expect(() => parseBulletin(bulletin([], "4"))).toThrow(/unknown version/);
+    expect(() => parseBulletin(bulletin([], "5"))).toThrow(/unknown version/);
   });
 });
