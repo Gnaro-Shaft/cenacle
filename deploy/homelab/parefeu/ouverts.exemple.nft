@@ -1,0 +1,16 @@
+# Les ports de CE VPS ouverts a Internet (ADR-0052). A copier en
+# /etc/parefeu-cenacle/ouverts.nft (root, 0644), puis a adapter, AVANT
+# poser-parefeu. Une liste par VPS ; aucune adresse.
+#
+# Rien d'autre que ces lignes et des commentaires : poser-parefeu refuse le
+# reste. Une ligne par protocole, des ports de 1 a 65535.
+# Jamais tcp/22 : c'est ce que ce pare-feu ferme. Le tailnet n'a pas besoin
+# d'y etre : tailscale0 est ouvert en entier.
+#
+# Un VPS qui sert un site public : HTTP, HTTPS (et HTTP/3), DHCP, Tailscale.
+add element inet cenacle_parefeu tcp_ouverts { 80, 443 }
+add element inet cenacle_parefeu udp_ouverts { 68, 443, 41641 }
+#
+# Un VPS sans site : DHCP et Tailscale seulement (41641 : les connexions
+# directes du tailnet ; sans lui, Tailscale passe par ses relais).
+# add element inet cenacle_parefeu udp_ouverts { 68, 41641 }

@@ -1,13 +1,13 @@
 // Shared by the homelab's tests (ADR-0045): a throwaway Debian with what the
 // scripts of deploy/homelab need (rsync, zstd, strace for the fsync fault,
-// python3 for the backup watch, the real fail2ban and unattended-upgrades for
-// the VPS), deploy/ mounted read-only. No network once built; skipped where
+// python3 for the backup watch, the real fail2ban, unattended-upgrades and
+// nftables for the VPS), deploy/ mounted read-only. No network once built; skipped where
 // Docker or the base image is absent (the CI).
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export const ROOT = join(import.meta.dirname, "..", "..", "..");
-export const IMAGE = "cenacle-test-homelab:2";
+export const IMAGE = "cenacle-test-homelab:3";
 const BASE = process.env.CENACLE_TEST_DEBIAN_IMAGE ?? "debian:stable-slim";
 
 /** Docker and the base image already here (never on the CI): else the tests are skipped. */
@@ -25,7 +25,7 @@ export function buildImage(): void {
   const dockerfile = [
     "ARG BASE",
     "FROM ${BASE}",
-    "RUN apt-get update && apt-get install -y --no-install-recommends rsync zstd strace python3 python3-pytest fail2ban python3-systemd unattended-upgrades && rm -rf /var/lib/apt/lists/*",
+    "RUN apt-get update && apt-get install -y --no-install-recommends rsync zstd strace python3 python3-pytest fail2ban python3-systemd unattended-upgrades nftables iproute2 iputils-ping procps && rm -rf /var/lib/apt/lists/*",
   ].join("\n");
   execFileSync("docker", ["build", "-q", "--build-arg", `BASE=${BASE}`, "-t", IMAGE, "-"], {
     input: dockerfile,
@@ -42,10 +42,23 @@ export interface Box {
   stop(): void;
 }
 
-/** A container, deploy/ at /d (read-only), no network; strace may trace (the fsync fault). */
-export function startBox(): Box {
+/**
+ * A container, deploy/ at /d (read-only), no network; strace may trace (the
+ * fsync fault). `network`: it may also build network namespaces of its own,
+ * with nft and IPv6 (the firewall, ADR-0052) — still cut from any real network.
+ */
+export function startBox(options: { network?: boolean } = {}): Box {
   const name = `cenacle-homelab-${process.pid}-${Math.random().toString(16).slice(2, 8)}`;
   const args = ["run", "-d", "--name", name, "--network", "none", "--cap-add", "SYS_PTRACE"];
+  if (options.network) {
+    args.push("--cap-add", "NET_ADMIN", "--cap-add", "SYS_ADMIN");
+    args.push(
+      "--sysctl",
+      "net.ipv6.conf.all.disable_ipv6=0",
+      "--sysctl",
+      "net.ipv6.conf.default.disable_ipv6=0",
+    );
+  }
   args.push("-v", `${join(ROOT, "deploy")}:/d:ro`, IMAGE, "sleep", "infinity");
   execFileSync("docker", args, { stdio: "ignore" });
   return {
