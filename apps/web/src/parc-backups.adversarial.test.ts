@@ -227,3 +227,31 @@ describe("the house's weekly quality verdict (ADR-0047)", () => {
     },
   );
 });
+
+describe("the house's backup and store (ADR-0051)", () => {
+  it.each(["maison-sauvegarde", "maison-magasin"])(
+    "%s stale: said after 36 h, read without sudo",
+    (source) => {
+      const s = one(b({ source, judgment: "perimee", at: NOW - 40 * HOUR }));
+      expect(s.lines[0]).toMatchObject({
+        tone: "mauvais",
+        words: "sans verdict depuis 36 h (le dernier il y a 40 h)",
+        command: `cat /var/lib/${source}/verdict`,
+      });
+    },
+  );
+
+  it("ill for days: fallen when the house says, not at the last night", () => {
+    const ill = { judgment: "malade", verdict: "MALADE", motifs: 1 } as const;
+    const s = one(b({ source: "maison-magasin", ...ill, at: NOW - HOUR, since: NOW - 72 * HOUR }));
+    expect(s.lines[0]?.words).toBe("MALADE, tombée il y a 3 j · 1 motif");
+  });
+
+  it.each(["maison-sauvegardes", "maison_magasin", "maison-garde"])(
+    "a look-alike (%s): no command",
+    (source) => {
+      const s = one(b({ source, judgment: "illisible", verdict: null }));
+      expect(s.lines[0]?.command).toBeNull();
+    },
+  );
+});
