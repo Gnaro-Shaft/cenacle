@@ -189,6 +189,8 @@ Rien à faire, seulement à constater :
 
 Pas de glob : `fr.gnaro.legion.*` emporterait le miroir, dont Mnemo se nourrit, et `relever-*.sh` emporterait la relève des copies. **Restent** : `fr.gnaro.legion.miroir`, `fr.gnaro.copie-dumps` et `relever-la-copie.sh`, ces deux derniers jusqu'à S3.
 
+- [x] **S3, le 05/12** : `launchctl bootout "gui/$(id -u)/fr.gnaro.copie-dumps"`, puis à la Corbeille `~/Library/LaunchAgents/fr.gnaro.copie-dumps.plist`, `~/bin/relever-la-copie.sh`, `~/Library/Logs/copie-dumps.log` et les notes `⚠ Les sauvegardes ne vont pas.md` et `⚠ Les serveurs ne vont pas.md` du coffre. **Reste** : `fr.gnaro.legion.miroir`.
+
 - [ ] Les tâches, déjà désactivées. Un `bootout` sur une tâche non chargée se plaint sans dommage.
   ```bash
   for t in attente rappels ronde veilleur; do launchctl bootout "gui/$(id -u)/fr.gnaro.legion.$t"; done
