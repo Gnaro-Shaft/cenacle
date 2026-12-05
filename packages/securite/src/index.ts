@@ -218,6 +218,7 @@ export {
   RONDE_BULLETINS_PATH,
   type RondeBulletins,
   RondeBulletinsError,
+  rondeBulletinsText,
 } from "./ronde-bulletins.ts";
 export { type FileBackup, fileBackups } from "./ronde-bulletins-backups.ts";
 export {

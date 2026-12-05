@@ -12,9 +12,9 @@
 # SSH counters (they are about third parties).
 #
 # Versions 3 and 4 are read by cenacle-bulletin-verdicts, a part of its own,
-# installed root-owned in ../lib/cenacle/ (or beside it). Without it, the
-# bulletin says nothing at all and fails: never a bulletin that silently
-# lost its verdicts.
+# installed root-owned in /usr/local/lib/cenacle/ (beside a copy, for a copy).
+# Without it, or not trusted, the bulletin says nothing at all and fails:
+# never a bulletin that silently lost its verdicts.
 #
 # STRICTLY READ-ONLY: it writes nothing, installs nothing, changes nothing.
 # The verdicts and the tableau are read as the account itself, never through sudo.
@@ -43,15 +43,35 @@ say_if() { [ -n "${2:-}" ] && say "$1" "$2"; }
 # A count: said only when it is one (digits only), else not said at all.
 say_count() { [[ "${2:-}" =~ ^[0-9]{1,9}$ ]] && say "$1" "$2"; }
 
-# Its part, loaded before a word is said: missing or broken, no bulletin at
-# all (the Mac says the machine illisible), never one without it. Installed,
-# in ../lib/cenacle/; in a copy of deploy/serveurs, right beside it. Both are
-# folders of the bulletin's own owner.
-here="$(dirname -- "${BASH_SOURCE[0]}")"
-part="$here/../lib/cenacle/cenacle-bulletin-verdicts"
-[ -e "$part" ] || [ -L "$part" ] || part="$here/cenacle-bulletin-verdicts"
+# Its part, loaded before a word is said: missing, broken or not trusted, no
+# bulletin at all (the Mac says the machine illisible), never one without it.
+# Installed in /usr/local/bin: /usr/local/lib/cenacle/, that path only. A copy
+# anywhere else (deploy/serveurs, a trial): the part right beside it, never a
+# ../lib that someone else may have left there.
+#
+# Trusted only: a plain file, never a link, of root or of the bulletin's own
+# owner, that neither its group nor others may write — nor its folder. Sourced
+# code runs as this account: in /tmp, anyone could have put it there.
+trusted() {
+    local file="$1" dir self owner mode x
+    dir="$(dirname -- "$file")"
+    [ ! -L "$file" ] && [ -f "$file" ] && [ ! -L "$dir" ] && [ -d "$dir" ] || return 1
+    self="$(stat -c %u -- "${BASH_SOURCE[0]}" 2>/dev/null)" || return 1
+    for x in "$file" "$dir/."; do
+        read -r owner mode < <(stat -c '%u %a' -- "$x" 2>/dev/null) || return 1
+        [[ "$owner" =~ ^[0-9]+$ && "$mode" =~ ^[0-7]+$ ]] || return 1
+        [ "$owner" = 0 ] || [ "$owner" = "$self" ] || return 1
+        (( (8#$mode & 8#022) == 0 )) || return 1
+    done
+}
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)"
+if [ "$here" = /usr/local/bin ]; then
+    part=/usr/local/lib/cenacle/cenacle-bulletin-verdicts
+else
+    part="$here/cenacle-bulletin-verdicts"
+fi
 # shellcheck source=cenacle-bulletin-verdicts
-if [ -L "$part" ] || [ ! -f "$part" ] || ! . "$part" ||
+if [ -z "$here" ] || ! trusted "$part" || ! . "$part" ||
     ! declare -F say_backups say_tableau >/dev/null; then
     echo "cenacle-bulletin: its part cenacle-bulletin-verdicts is missing or broken" >&2
     exit 1

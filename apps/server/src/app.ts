@@ -99,12 +99,13 @@ export function createApp(deps: AppDeps): Hono {
     if (deps.parc === undefined) return c.json({ error: "le parc n'est pas branché" }, 503);
     return c.json(await deps.parc());
   });
-  // The agenda (ADR-0042): ?jours=1…31, 7 by default; the answer lives the time of the request.
+  // The house's tableau (ADR-0053): the ronde's file, read at each request.
   app.get("/api/maison/tableau", async (c) => {
     if (deps.tableau === undefined) return c.json({ error: "le tableau n'est pas branché" }, 503);
     return c.json(await deps.tableau());
   });
 
+  // The agenda (ADR-0042): ?jours=1…31, 7 by default; the answer lives the time of the request.
   app.get("/api/agenda", async (c) => {
     const raw = c.req.query("jours") ?? String(DEFAULT_DAYS);
     const days = /^\d{1,2}$/.test(raw) ? Number(raw) : 0;

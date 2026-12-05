@@ -34,6 +34,8 @@ export type TableauMachine =
 
 export interface TableauView {
   readonly ronde: MachinesView["ronde"];
+  /** The park's configuration, as the ronde found it: unreadable is never « no machine ». */
+  readonly config: MachinesView["config"];
   /** When the ronde last passed, in ms; null unless read. */
   readonly at: number | null;
   /** Four passes missed, or from the future: nothing it says is today's. */
@@ -58,7 +60,7 @@ export function tableauView(m: MachinesView): TableauView {
       alerts: x.backups?.filter((b) => HOUSE_SOURCES.includes(b.source)) ?? null,
     });
   }
-  return { ronde: m.ronde, at: m.at, stale: m.stale, machines };
+  return { ronde: m.ronde, config: m.config, at: m.at, stale: m.stale, machines };
 }
 
 /** The route's reader: the machines' file, read at each request. */

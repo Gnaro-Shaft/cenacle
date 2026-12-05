@@ -129,7 +129,16 @@ export function Maison({ token, onLost }: { readonly token: string; readonly onL
     void load();
   };
 
-  if (view === null) return <p className="bloc">{message ?? "Lecture…"}</p>;
+  // The tableau reads its own route: a liaison that cannot be read hides nothing of it.
+  const tableau = <Tableau token={token} now={now} onLost={onLost} />;
+  if (view === null) {
+    return (
+      <section className="maison" aria-label="La maison">
+        <p className="bloc">{message ?? "Lecture…"}</p>
+        {tableau}
+      </section>
+    );
+  }
   return (
     <section className="maison" aria-label="La maison">
       {view.actif !== "actif" && (
@@ -150,7 +159,7 @@ export function Maison({ token, onLost }: { readonly token: string; readonly onL
       )}
       <MaisonAttentes a={view.attentes} now={now} />
       {/* Its costs, tickets and alerts (ADR-0053), read apart from the demands. */}
-      <Tableau token={token} now={now} onLost={onLost} />
+      {tableau}
       <p className="lecture">{lectureLabel(view.lecture, now)}</p>
       {view.demandes.length === 0 ? (
         <p className="bloc">Aucune demande ces 30 derniers jours.</p>

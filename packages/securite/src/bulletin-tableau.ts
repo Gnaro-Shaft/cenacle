@@ -6,8 +6,11 @@
  * As strict as the rest of the reader: either tableau.lecture=illisible
  * alone, or the instant and the exact 57 keys, each a whole number of 12
  * digits at most. Anything else — a key missing, a key of another form, a
- * number out of shape — makes the whole bulletin unreadable, never a tableau
- * half shown, never a number taken as zero.
+ * number out of shape, numbers that do not hold together (an estimated part
+ * above its cost, more runs unknown or failed than runs) — makes the whole
+ * bulletin unreadable, never a tableau half shown, never a number taken as
+ * zero. The bulletin says such a tableau illisible before: this is the
+ * second line.
  */
 import { BulletinError, whole } from "./bulletin-fields.ts";
 
@@ -90,10 +93,14 @@ export function parseTableau(fields: ReadonlyMap<string, string>): TableauState 
     return v;
   };
   const costs = Object.fromEntries(
-    TABLEAU_PERIODS.map((p) => [
-      p,
-      Object.fromEntries(TABLEAU_FIELDS.map((f) => [f, n(`${f}.${p}`)])),
-    ]),
+    TABLEAU_PERIODS.map((p) => {
+      const c = Object.fromEntries(TABLEAU_FIELDS.map((f) => [f, n(`${f}.${p}`)])) as PeriodCosts;
+      // As the house computes them (the bulletin checks it too): never more.
+      if (c.estime > c.cout || c.inconnus > c.runs || c.echecs > c.runs) {
+        throw new BulletinError("tableau : numbers that do not hold together");
+      }
+      return [p, c];
+    }),
   ) as Record<TableauPeriod, PeriodCosts>;
   const tickets = Object.fromEntries(TABLEAU_TICKETS.map((t) => [t, n(`tickets.${t}`)])) as Record<
     TableauTicket,

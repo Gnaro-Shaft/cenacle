@@ -64,6 +64,12 @@ const keysAre = (o: Record<string, unknown>, keys: readonly string[]) =>
   Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const MAX_MS = 1e14;
 
+/** As the house computes them: the estimated part within the cost, unknown and failed runs within the runs. */
+const holds = (c: Record<string, number>): boolean =>
+  (c.estime ?? 0) <= (c.cout ?? 0) &&
+  (c.inconnus ?? 0) <= (c.runs ?? 0) &&
+  (c.echecs ?? 0) <= (c.runs ?? 0);
+
 /** A record of exactly these keys, each a number of the tableau. */
 function numbersOf(v: unknown, keys: readonly string[], fail: Fail): Record<string, number> {
   if (!record(v) || !keysAre(v, keys)) return fail("tableau numbers");
@@ -82,7 +88,10 @@ function tableauNumbersOf(v: unknown, fail: Fail): TableauNumbers {
   if (!record(costs) || !keysAre(costs, TABLEAU_PERIODS)) return fail("tableau costs");
   return {
     costs: Object.fromEntries(
-      TABLEAU_PERIODS.map((p) => [p, numbersOf(costs[p], TABLEAU_FIELDS, fail)]),
+      TABLEAU_PERIODS.map((p) => {
+        const c = numbersOf(costs[p], TABLEAU_FIELDS, fail);
+        return [p, holds(c) ? c : fail("tableau numbers that do not hold together")];
+      }),
     ) as unknown as TableauNumbers["costs"],
     tickets: numbersOf(v.tickets, TABLEAU_TICKETS, fail) as TableauNumbers["tickets"],
   };
@@ -90,8 +99,9 @@ function tableauNumbersOf(v: unknown, fail: Fail): TableauNumbers {
 
 /**
  * A machine's tableau in the ronde's file, as judgeTableau writes it: an
- * object or null — never two, never a list —, `absent` only where expected,
- * and never null where expected.
+ * object, or no key at all (undefined) when there is none to say — never
+ * null, never two, never a list —, `absent` only where expected, and never
+ * missing where expected.
  */
 export function tableauOf(
   v: unknown,
@@ -99,7 +109,7 @@ export function tableauOf(
   fail: Fail,
 ): FileTableau | null {
   const expected = expectsTableau(declared);
-  if (v === null) return expected ? fail("tableau missing") : null;
+  if (v === undefined) return expected ? fail("tableau missing") : null;
   if (!record(v) || !keysAre(v, ["judgment", "at", "numbers"])) return fail("tableau");
   const { judgment, at, numbers } = v;
   switch (judgment) {

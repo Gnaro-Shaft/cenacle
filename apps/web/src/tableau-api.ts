@@ -46,6 +46,8 @@ export type TableauMachineView =
 
 export interface TableauView {
   readonly ronde: "absente" | "illisible" | "ok";
+  /** parc.local.toml as the ronde found it. */
+  readonly config: "absent" | "illisible" | "ok";
   readonly at: number | null;
   readonly stale: boolean;
   readonly machines: readonly TableauMachineView[];

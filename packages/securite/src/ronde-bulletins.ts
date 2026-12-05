@@ -56,7 +56,10 @@ export type MachineRead =
       readonly bulletin: BulletinMeasures;
       readonly declared: readonly BackupSource[];
       readonly backups: readonly FileBackup[] | null;
-      /** The house's tableau as the ronde judged it (ADR-0053); null when there is none to say. */
+      /**
+       * The house's tableau as the ronde judged it (ADR-0053); null when there
+       * is none to say — and then left out of the file (rondeBulletinsText).
+       */
       readonly tableau: FileTableau | null;
     }
   | {
@@ -140,6 +143,14 @@ function measuresOf(v: unknown): BulletinMeasures {
   };
 }
 
+/**
+ * The file as the ronde writes it: a machine's tableau left out when there is
+ * none to say (ADR-0053), so that a page's server not yet restarted still
+ * reads every other machine. parseRondeBulletins reads it back as it was.
+ */
+export const rondeBulletinsText = (b: RondeBulletins): string =>
+  `${JSON.stringify(b, (key, value) => (key === "tableau" && value === null ? undefined : value))}\n`;
+
 /** The file the page reads, checked whole; throws RondeBulletinsError. */
 export function parseRondeBulletins(raw: string): RondeBulletins {
   if (raw.length > MAX_BULLETINS_FILE) return fail("too large");
@@ -161,7 +172,19 @@ export function parseRondeBulletins(raw: string): RondeBulletins {
     if (names.has(m.name)) return fail("a machine twice");
     names.add(m.name);
     if (m.read === "ok") {
-      if (!keysAre(m, ["name", "read", "bulletin", "declared", "backups", "tableau"])) {
+      // The tableau's key only where there is one to say: a file of the
+      // ronde before ADR-0053 stays readable for every machine but the house's.
+      const said = Object.hasOwn(m, "tableau");
+      if (
+        !keysAre(m, [
+          "name",
+          "read",
+          "bulletin",
+          "declared",
+          "backups",
+          ...(said ? ["tableau"] : []),
+        ])
+      ) {
         return fail("machine out of shape");
       }
       const declared = declaredOf(m.declared, fail);
@@ -171,7 +194,7 @@ export function parseRondeBulletins(raw: string): RondeBulletins {
         bulletin: measuresOf(m.bulletin),
         declared,
         backups: backupsOf(m.backups, declared, fail),
-        tableau: tableauOf(m.tableau, declared, fail),
+        tableau: tableauOf(said ? m.tableau : undefined, declared, fail),
       };
     }
     if (

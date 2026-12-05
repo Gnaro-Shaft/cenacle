@@ -93,7 +93,9 @@ function costsOf(n: TableauNumbers): NonNullable<TableauCard["costs"]> {
     bars: WEEKS.map((w) => ({
       label: w === "s0" ? "en cours" : `-${w.slice(1)}`,
       amount: costLine("", n.costs[w]).amount,
-      percent: dearest === 0 ? 0 : Math.round((n.costs[w].cout / dearest) * 100),
+      // A week that cost anything shows: never as flat as a week at zero.
+      percent:
+        n.costs[w].cout === 0 ? 0 : Math.max(1, Math.round((n.costs[w].cout / dearest) * 100)),
     })),
   };
 }
@@ -192,6 +194,13 @@ function cardOf(m: TableauMachineView, stale: boolean, now: number): TableauCard
 export function tableauBlock(view: TableauView, now: number): TableauBlock {
   if (view.ronde !== "ok") {
     return { note: "La ronde n'est pas lue : le tableau de la maison est inconnu.", cards: [] };
+  }
+  // No machine because the ronde could not read its list: never « none ».
+  if (view.config !== "ok") {
+    return {
+      note: `Configuration ${view.config === "absent" ? "absente" : "illisible"} (parc.local.toml) : le tableau de la maison est inconnu.`,
+      cards: [],
+    };
   }
   const cards = view.machines.map((m) => cardOf(m, view.stale, now));
   const note = view.stale
