@@ -16,10 +16,15 @@ const V2 = [
   "services.a_relancer=0",
   "ports=tcp/22",
 ];
-/** Each number its rank in the list, so that a key swapped would show. */
+/**
+ * Each number its rank in the list, so that a key swapped would show; the
+ * costs and the runs raised by 500 000, so that the numbers hold together
+ * (estime <= cout, inconnus and echecs <= runs) as the house writes them.
+ */
+const RAISED = /^(cout|runs)\./;
 const tableauLines = (): string[] => [
   `tableau.instant=${INSTANT}`,
-  ...TABLEAU_NUMBER_KEYS.map((k, i) => `tableau.${k}=${i * 1000}`),
+  ...TABLEAU_NUMBER_KEYS.map((k, i) => `tableau.${k}=${(RAISED.test(k) ? 500_000 : 0) + i * 1000}`),
 ];
 const bulletin = (version: number, ...rest: string[]) =>
   [...HEAD, `version=${version}`, ...(version >= 2 ? V2 : []), ...rest, "fin=1"].join("\n");
@@ -36,10 +41,10 @@ describe("version 4: the house's tableau", () => {
     expect(b.tableau.at).toBe(INSTANT * 1000);
     expect(TABLEAU_NUMBER_KEYS).toHaveLength(57);
     expect(b.tableau.numbers.costs.s0).toEqual({
-      cout: 0,
+      cout: 500_000,
       estime: 1000,
       inconnus: 2000,
-      runs: 3000,
+      runs: 503_000,
       echecs: 4000,
     });
     expect(b.tableau.numbers.costs.mois.echecs).toBe(49_000);
@@ -108,6 +113,30 @@ describe("version 4: the house's tableau", () => {
     ["an instant of twelve digits", swap("instant", "179640000000")],
   ])("%s: the whole bulletin unreadable", (_what, lines) => {
     expect(() => parseBulletin(V4(lines))).toThrow(BulletinError);
+  });
+
+  it.each([
+    ["an estimated part above its cost", swap("estime.s3", "999999")],
+    ["more runs of unknown cost than runs", swap("inconnus.mois", "999999999")],
+    ["more failed runs than runs", swap("echecs.s0", "503001")],
+  ])("%s: numbers that do not hold together, the whole bulletin unreadable", (_what, lines) => {
+    expect(() => parseBulletin(V4(lines))).toThrow(/numbers that do not hold together/);
+  });
+
+  it("at the edge: the estimated part the whole cost, every run unknown and failed — read", () => {
+    const edge = tableauLines().map((l) =>
+      l.replace(/^tableau\.(estime|inconnus|echecs)\.s2=.*/, (_m, f: string) =>
+        f === "estime" ? "tableau.estime.s2=510000" : `tableau.${f}.s2=513000`,
+      ),
+    );
+    const b = parseBulletin(V4(edge));
+    expect(b.tableau?.read === "ok" && b.tableau.numbers.costs.s2).toEqual({
+      cout: 510_000,
+      estime: 510_000,
+      inconnus: 513_000,
+      runs: 513_000,
+      echecs: 513_000,
+    });
   });
 
   it.each([1, 2, 3])("a tableau key in a version %i bulletin: unreadable", (version) => {

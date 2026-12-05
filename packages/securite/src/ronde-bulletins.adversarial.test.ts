@@ -9,6 +9,7 @@ import {
   parseRondeBulletins,
   type RondeBulletins,
   RondeBulletinsError,
+  rondeBulletinsText,
 } from "./ronde-bulletins.ts";
 
 const V2 = [
@@ -52,7 +53,8 @@ const FILE: RondeBulletins = {
     { name: "epsilon", read: "illisible", declared: [] },
   ],
 };
-const text = (f: unknown = FILE) => JSON.stringify(f);
+/** As the ronde writes it: a machine's tableau left out when there is none. */
+const text = (f: unknown = FILE) => rondeBulletinsText(f as RondeBulletins);
 type Json = Record<string, unknown>;
 /** The file with one change made on its parsed form. */
 const edit = (change: (f: Json) => void) => {

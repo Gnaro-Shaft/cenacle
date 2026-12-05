@@ -6,14 +6,24 @@
 // of medium severity, read by hand without sudo. Host names fictional.
 import { describe, expect, it } from "vitest";
 import type { Bulletin } from "./bulletin.ts";
-import { type BackupState, SOURCE_FACTS } from "./bulletin-backups.ts";
+import { type BackupSource, type BackupState, SOURCE_FACTS } from "./bulletin-backups.ts";
 import { TABLEAU_FIELDS, TABLEAU_PERIODS, type TableauNumbers } from "./bulletin-tableau.ts";
 import { fixFor } from "./catalogue.ts";
 import { classifyMotif, VERDICT_MOTIF } from "./parse-legion.ts";
 import { BACKUP_STALE_MS, backupMotifs } from "./ronde-backups.ts";
-import { measuresOnly, parseRondeBulletins, type RondeBulletins } from "./ronde-bulletins.ts";
+import {
+  measuresOnly,
+  parseRondeBulletins,
+  type RondeBulletins,
+  rondeBulletinsText,
+} from "./ronde-bulletins.ts";
 import { judge, type MachineExpectation } from "./ronde-rules.ts";
-import { judgeTableau, TABLEAU_FUTURE_MS, TABLEAU_STALE_MS } from "./ronde-tableau.ts";
+import {
+  type FileTableau,
+  judgeTableau,
+  TABLEAU_FUTURE_MS,
+  TABLEAU_STALE_MS,
+} from "./ronde-tableau.ts";
 
 const NOW = 1_794_679_266_000;
 const HOUR = 3_600_000;
@@ -21,7 +31,10 @@ const NUMBERS: TableauNumbers = {
   costs: Object.fromEntries(
     TABLEAU_PERIODS.map((p, i) => [
       p,
-      Object.fromEntries(TABLEAU_FIELDS.map((f, j) => [f, i * 10 + j])),
+      // Costs and runs raised by 100: the numbers hold together, as the house writes them.
+      Object.fromEntries(
+        TABLEAU_FIELDS.map((f, j) => [f, i * 10 + j + (f === "cout" || f === "runs" ? 100 : 0)]),
+      ),
     ]),
   ) as unknown as TableauNumbers["costs"],
   tickets: { backlog: 1, todo: 2, in_progress: 3, in_review: 4, blocked: 5, autre: 0, fermes: 7 },
@@ -191,7 +204,7 @@ describe("in the ronde's file, written then read back", () => {
     [
       "a number of thirteen digits",
       sain((n) => {
-        week(n, "s8").echecs = 1e12;
+        week(n, "s8").cout = 1e12;
       }),
     ],
     [
@@ -228,18 +241,52 @@ describe("in the ronde's file, written then read back", () => {
     expect(out(tableau)).toThrow(/unreadable ronde bulletins: tableau/);
   });
 
+  it.each([
+    ["an estimated part above its cost", "estime", "cout", 1],
+    ["more runs of unknown cost than runs", "inconnus", "runs", 1],
+    ["more failed runs than runs", "echecs", "runs", 1],
+    ["at the edge, read", "echecs", "runs", 0],
+  ] as const)("%s", (_what, part, whole, over) => {
+    const t = sain((n) => {
+      const w = week(n, "s5");
+      w[part] = (w[whole] as number) + over;
+    });
+    if (over === 0) expect(out(t)).not.toThrow();
+    else expect(out(t)).toThrow(/tableau numbers that do not hold together/);
+  });
+
   it("absent where no house source is declared: unreadable; a tableau recited there, read", () => {
     expect(out({ judgment: "absent", at: null, numbers: null }, ["copie-dumps"])).toThrow(
       /tableau absent where none is expected/,
     );
     expect(out(fresh, ["copie-dumps"])).not.toThrow();
-    expect(out(null, ["copie-dumps"])).not.toThrow();
+    // None to say: no key at all — null is a form the ronde never writes.
+    expect(out(undefined, ["copie-dumps"])).not.toThrow();
+    expect(out(null, ["copie-dumps"])).toThrow(/unreadable ronde bulletins: tableau/);
   });
 
-  it("a machine without the key (a file from before): unreadable until the ronde writes again", () => {
-    const old = machine(fresh) as Record<string, unknown>;
-    delete old.tableau;
-    expect(() => parseRondeBulletins(file(old))).toThrow(/machine out of shape/);
+  it("written as the ronde writes: the key left out where there is none, kept where there is", () => {
+    const b = (tableau: FileTableau | null, declared: BackupSource[]): RondeBulletins => ({
+      at: NOW,
+      config: "ok",
+      machines: [{ ...(machine(null, declared) as object), tableau } as never],
+    });
+    const none = rondeBulletinsText(b(null, ["copie-dumps"]));
+    expect(none).not.toContain("tableau");
+    expect(parseRondeBulletins(none)).toEqual(b(null, ["copie-dumps"]));
+    const absent = b({ judgment: "absent", at: null, numbers: null }, [...HOUSE]);
+    expect(parseRondeBulletins(rondeBulletinsText(absent))).toEqual(absent);
+  });
+
+  it("a file from before (no key): read where no house is declared; unreadable for the house's, until the ronde writes again", () => {
+    const old = (declared?: string[]) => {
+      const m = machine(fresh, declared) as Record<string, unknown>;
+      delete m.tableau;
+      return () => parseRondeBulletins(file(m));
+    };
+    expect(old(["copie-dumps"])).not.toThrow();
+    expect(old(["copie-dumps"])().machines[0]).toMatchObject({ tableau: null });
+    expect(old()).toThrow(/tableau missing/);
   });
 });
 

@@ -6,15 +6,11 @@
 // link, a folder without passage — "illisible", and no number at all; an
 // absent folder — nothing. The purge's motifs never recited; the store's
 // three new motifs accepted. Skipped where Docker is absent (the CI).
-import { execFileSync, spawnSync } from "node:child_process";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseBulletin } from "./bulletin.ts";
 import { TABLEAU_NUMBER_KEYS } from "./bulletin-tableau.ts";
+import { b64, type Debian, docker, startDebian } from "./test-bulletin-debian.ts";
 
-const BASE = process.env.CENACLE_TEST_DEBIAN_IMAGE ?? "debian:stable-slim";
-const IMAGE = "cenacle-test-bulletin-seul:2";
-const DEPLOY = join(import.meta.dirname, "..", "..", "..", "deploy", "serveurs");
 const DIR = "/var/lib/maison-tableau";
 const PURGE = [
   "empreinte-changee",
@@ -27,34 +23,24 @@ const PURGE = [
   "fichiers-echec",
 ];
 
-const docker = (() => {
-  try {
-    execFileSync("docker", ["image", "inspect", BASE], { stdio: "ignore", timeout: 15_000 });
-    return true;
-  } catch {
-    return false;
-  }
-})();
-
-const name = `cenacle-tableau-${process.pid}-${Math.random().toString(16).slice(2, 8)}`;
-const sh = (command: string, user?: string) => {
-  const args = ["exec", ...(user ? ["-u", user] : []), name, "bash", "-c", command];
-  const run = spawnSync("docker", args, { encoding: "utf8", timeout: 60_000 });
-  return { code: run.status ?? -1, out: `${run.stdout ?? ""}${run.stderr ?? ""}` };
-};
+let box: Debian;
+const sh = (command: string, user?: string) => box.sh(command, user);
 const ok = (command: string) => {
   const r = sh(command);
   expect(r.code, r.out).toBe(0);
 };
-const b64 = (s: string) => Buffer.from(s).toString("base64");
 
 const INSTANT = 1_796_400_000;
-/** The house's writer's form (maison/tableau/calcul.py): each number its rank, to show a swap. */
+/**
+ * The house's writer's form (maison/tableau/calcul.py): each number its rank,
+ * to show a swap; costs and runs raised by 1000, so that they hold together
+ * (estime <= cout, inconnus and echecs <= runs), as the house writes them.
+ */
 const lines = (): string[] => [
   "tableau=1",
   "version=1",
   `instant=${INSTANT}`,
-  ...TABLEAU_NUMBER_KEYS.map((k, i) => `${k}=${i + 1}`),
+  ...TABLEAU_NUMBER_KEYS.map((k, i) => `${k}=${i + 1 + (/^(cout|runs)\./.test(k) ? 1000 : 0)}`),
   "fin=1",
 ];
 const text = (l: string[]) => `${l.join("\n")}\n`;
@@ -73,24 +59,9 @@ const swap = (key: string, value: string) =>
   lines().map((l) => (l.startsWith(`${key}=`) ? `${key}=${value}` : l));
 
 beforeAll(() => {
-  if (!docker) return;
-  const dockerfile = [
-    "ARG BASE",
-    "FROM $BASE",
-    "RUN apt-get update && apt-get install -y --no-install-recommends sudo acl needrestart && rm -rf /var/lib/apt/lists/*",
-  ].join("\n");
-  execFileSync("docker", ["build", "-q", "--build-arg", `BASE=${BASE}`, "-t", IMAGE, "-"], {
-    input: dockerfile,
-    stdio: ["pipe", "ignore", "inherit"],
-  });
-  const run = ["run", "-d", "--network", "none", "--name", name, "-v", `${DEPLOY}:/d:ro`];
-  execFileSync("docker", [...run, IMAGE, "sleep", "infinity"], { stdio: "ignore" });
-  const install = sh("/d/install.sh --bulletin-seul");
-  if (install.code !== 0) throw new Error(install.out);
+  if (docker) box = startDebian("cenacle-tableau");
 }, 600_000);
-afterAll(() => {
-  if (docker) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
-});
+afterAll(() => box?.stop());
 
 describe.skipIf(!docker)("the bulletin reads the house's tableau", () => {
   it("installed: the part root's and not executable, beside the bulletin's folder", () => {
@@ -109,10 +80,10 @@ describe.skipIf(!docker)("the bulletin reads the house's tableau", () => {
     if (bulletin.tableau?.read !== "ok") return;
     expect(bulletin.tableau.at).toBe(INSTANT * 1000);
     expect(bulletin.tableau.numbers.costs.s0).toEqual({
-      cout: 1,
+      cout: 1001,
       estime: 2,
       inconnus: 3,
-      runs: 4,
+      runs: 1004,
       echecs: 5,
     });
     expect(bulletin.tableau.numbers.tickets.fermes).toBe(57);

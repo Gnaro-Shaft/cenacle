@@ -4,6 +4,7 @@
 // never holds the others back; the page is given measures only.
 import {
   parseRondeBulletins,
+  rondeBulletinsText,
   TABLEAU_FIELDS,
   TABLEAU_PERIODS,
   TABLEAU_TICKETS,
@@ -306,7 +307,7 @@ describe("the house's tableau, for the page (ADR-0053)", () => {
       tableau: { judgment: "sain", at: (1_794_679_266 - 10_800) * 1000 },
     });
     expect(alpha?.read === "ok" && alpha.tableau?.numbers?.costs.s4.cout).toBe(7);
-    expect(parseRondeBulletins(JSON.stringify(r.bulletins))).toEqual(r.bulletins);
+    expect(parseRondeBulletins(rondeBulletinsText(r.bulletins))).toEqual(r.bulletins);
     // Only the house's measure, absent here, says anything: the tableau never.
     expect(r.hosts[0]?.motifs).toEqual(["sauvegarde maison sans verdict"]);
   });

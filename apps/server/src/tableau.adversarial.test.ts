@@ -68,7 +68,6 @@ const FILE = {
       bulletin: { ...measures, host: "vps-host" },
       declared: ["copie-dumps"],
       backups: [backup("copie-dumps")],
-      tableau: null,
     },
     { name: "maison-bis", read: "injoignable", declared: ["maison-sauvegarde"] },
     { name: "autre", read: "cle", declared: ["copie-bases"] },
@@ -82,6 +81,7 @@ describe("what the block is told", () => {
   it("the house's machines only, the read one with its tableau and the house's verdicts", async () => {
     const v = await view(JSON.stringify(FILE));
     expect(v.ronde).toBe("ok");
+    expect(v.config).toBe("ok");
     expect(v.stale).toBe(false);
     expect(v.machines).toEqual([
       {
@@ -121,6 +121,14 @@ describe("what the block is told", () => {
     ]);
   });
 
+  it.each(["illisible", "absent"] as const)(
+    "parc.local.toml %s: said as such, never as « no machine of the house »",
+    async (config) => {
+      const raw = JSON.stringify({ at: AT, config, machines: [] });
+      expect(await view(raw)).toEqual({ ronde: "ok", config, at: AT, stale: false, machines: [] });
+    },
+  );
+
   it("a ronde four passes late: marked stale, never told as fresh", async () => {
     expect((await view(JSON.stringify(FILE), AT + RONDE_STALE_MS + 1)).stale).toBe(true);
   });
@@ -137,7 +145,13 @@ describe("what the block is told", () => {
       "illisible",
     ],
   ])("%s: no machine, said as such", async (_what, raw, ronde) => {
-    expect(await view(raw)).toEqual({ ronde, at: null, stale: false, machines: [] });
+    expect(await view(raw)).toEqual({
+      ronde,
+      config: "absent",
+      at: null,
+      stale: false,
+      machines: [],
+    });
   });
 
   it("a reader that throws: unreadable, never an error page", async () => {
@@ -160,6 +174,7 @@ describe("the route", () => {
   const PAGE = { host: "127.0.0.1:8787", authorization: `Bearer ${TOKEN}` };
   const fine = async (): Promise<TableauView> => ({
     ronde: "absente",
+    config: "absent",
     at: null,
     stale: false,
     machines: [],
@@ -168,7 +183,13 @@ describe("the route", () => {
   it("with the token: the view, as JSON", async () => {
     const r = await app(fine).request("/api/maison/tableau", { headers: PAGE });
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ronde: "absente", at: null, stale: false, machines: [] });
+    expect(await r.json()).toEqual({
+      ronde: "absente",
+      config: "absent",
+      at: null,
+      stale: false,
+      machines: [],
+    });
   });
 
   it.each([

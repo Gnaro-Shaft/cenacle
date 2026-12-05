@@ -54,6 +54,7 @@ const house = (
 ): TableauMachineView => ({ name: "maison", read: "ok", tableau, alerts });
 const view = (machines: TableauMachineView[], stale = false): TableauView => ({
   ronde: "ok",
+  config: "ok",
   at: NOW,
   stale,
   machines,
@@ -93,6 +94,15 @@ describe("a fresh tableau", () => {
     ]);
     expect(bars.map((b) => b.percent)).toEqual([80, 2, 2, 2, 2, 0, 50, 100, 25]);
     expect(bars[7]?.amount).toBe(`au moins ${dollars(5000)}`);
+  });
+
+  it("a week at one cent beside a dear one: a bar of 1 %, never as flat as a week at zero", () => {
+    const costs = { ...NUMBERS.costs, s8: week(100_000), s1: week(1), s3: week(0) };
+    const bars = card(view([house({ judgment: "sain", at: NOW, numbers: { ...NUMBERS, costs } })]))
+      ?.costs?.bars;
+    expect(bars?.find((b) => b.label === "-1")?.percent).toBe(1);
+    expect(bars?.find((b) => b.label === "-3")?.percent).toBe(0);
+    expect(bars?.find((b) => b.label === "-8")?.percent).toBe(100);
   });
 
   it("nine weeks at zero: bars at zero, no division by zero", () => {
@@ -179,7 +189,9 @@ describe("never numbers that are not today's", () => {
   });
 
   it.each(["absente", "illisible"] as const)("the ronde's file %s: said, no card", (ronde) => {
-    expect(tableauBlock({ ronde, at: null, stale: false, machines: [] }, NOW)).toEqual({
+    expect(
+      tableauBlock({ ronde, config: "absent", at: null, stale: false, machines: [] }, NOW),
+    ).toEqual({
       note: "La ronde n'est pas lue : le tableau de la maison est inconnu.",
       cards: [],
     });
@@ -193,6 +205,16 @@ describe("never numbers that are not today's", () => {
       alerts: [],
       alertsNote: "inconnues : le bulletin n'a pas été lu",
     });
+  });
+
+  it.each([
+    ["illisible", /^Configuration illisible \(parc\.local\.toml\)/],
+    ["absent", /^Configuration absente \(parc\.local\.toml\)/],
+  ] as const)("parc.local.toml %s: said, never « no machine of the house »", (config, words) => {
+    const b = tableauBlock({ ...view([]), config }, NOW);
+    expect(b.note).toMatch(words);
+    expect(b.note).not.toMatch(/Aucune machine/);
+    expect(b.cards).toEqual([]);
   });
 
   it("no machine of the house: said, never an empty block taken for calm", () => {

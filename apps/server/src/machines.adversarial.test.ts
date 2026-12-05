@@ -32,7 +32,6 @@ const FILE = {
           motifs: 0,
         },
       ],
-      tableau: null,
     },
     { name: "beta", read: "injoignable", declared: ["copie-dumps"] },
   ],
@@ -46,8 +45,14 @@ const unreadable = (): string | null => {
 };
 
 describe("the ronde's file", () => {
-  it("read: each machine as the ronde found it, fresh", async () => {
-    expect(await read(JSON.stringify(FILE))).toEqual({ ...FILE, ronde: "ok", stale: false });
+  it("read: each machine as the ronde found it, fresh — a file from before ADR-0053 too", async () => {
+    // No house machine, no tableau key: as the ronde wrote it before, and still writes it.
+    expect(await read(JSON.stringify(FILE))).toEqual({
+      ...FILE,
+      machines: FILE.machines.map((m) => (m.read === "ok" ? { ...m, tableau: null } : m)),
+      ronde: "ok",
+      stale: false,
+    });
   });
 
   it("a file from before the backups (S2b): unreadable until the ronde writes again, never half shown", async () => {
