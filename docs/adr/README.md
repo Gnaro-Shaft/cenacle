@@ -57,5 +57,6 @@ Elles sont rédigées en français (le code et le README sont en anglais).
 | [0050](0050-attentes-de-la-maison.md) | Ce qui m'attend dans la maison : la liaison me prévient | Acceptée |
 | [0051](0051-sauvegarde-et-magasin-de-la-maison.md) | La sauvegarde et le magasin de la maison : deux verdicts de plus pour la ronde | Acceptée |
 | [0052](0052-pare-feu-des-vps.md) | Le pare-feu des deux VPS : le port 22 fermé à Internet, ouvert au tailnet | Acceptée |
+| [0053](0053-tableau-de-la-maison.md) | Le tableau de la maison : ses coûts, ses tickets et ses alertes dans l'onglet « Maison » | Acceptée |
 
 Les règles dures qui s'appliquent à tout le code sont dans [`../charte.md`](../charte.md).
