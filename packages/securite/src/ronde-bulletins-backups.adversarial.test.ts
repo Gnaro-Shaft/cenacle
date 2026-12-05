@@ -20,6 +20,7 @@ import {
   parseRondeBulletins,
   type RondeBulletins,
   RondeBulletinsError,
+  rondeBulletinsText,
 } from "./ronde-bulletins.ts";
 import { fileBackups } from "./ronde-bulletins-backups.ts";
 
@@ -46,6 +47,7 @@ const bulletin = (backups: readonly BackupState[] | null): Bulletin => ({
   disks: [{ mount: "/", percent: 41, kilobytes: 1000 }],
   health: null,
   backups,
+  tableau: null,
 });
 
 describe("one judgment per source", () => {
@@ -124,14 +126,22 @@ const FILE: RondeBulletins = {
       bulletin: measuresOnly(B3),
       declared: DECLARED,
       backups: fileBackups(backupJudgments(B3, DECLARED) ?? []),
+      tableau: null,
     },
     { name: "beta", read: "injoignable", declared: ["copie-dumps"] },
-    { name: "gamma", read: "ok", bulletin: measuresOnly(B3), declared: [], backups: null },
+    {
+      name: "gamma",
+      read: "ok",
+      bulletin: measuresOnly(B3),
+      declared: [],
+      backups: null,
+      tableau: null,
+    },
   ],
 };
 type Json = Record<string, unknown>;
 const edit = (change: (f: Json) => void) => {
-  const f = JSON.parse(JSON.stringify(FILE)) as Json;
+  const f = JSON.parse(rondeBulletinsText(FILE)) as Json;
   change(f);
   return JSON.stringify(f);
 };
@@ -141,7 +151,7 @@ const nth = (f: Json, i: number) => backups(f)[i] as Json;
 
 describe("in the file, written then read back", () => {
   it("as written, to the field: the declared, the judged, the unread machine's expectation", () => {
-    expect(parseRondeBulletins(JSON.stringify(FILE))).toEqual(FILE);
+    expect(parseRondeBulletins(rondeBulletinsText(FILE))).toEqual(FILE);
     expect(FILE.machines[0]).toMatchObject({
       backups: [
         { source: "copie-dumps", judgment: "sain", verdict: "SAIN", motifs: 0 },
@@ -153,7 +163,7 @@ describe("in the file, written then read back", () => {
   });
 
   it("numbers and fixed words only: no motif's text, no path, no command", () => {
-    const raw = JSON.stringify(FILE);
+    const raw = rondeBulletinsText(FILE);
     for (const word of ['"motif"', "/var/lib", "cat ", "rsync", "ssh"]) {
       expect(raw).not.toContain(word);
     }
@@ -171,10 +181,12 @@ describe("in the file, written then read back", () => {
         bulletin: measuresOnly(b),
         declared: all,
         backups: fileBackups(backupJudgments(b, all) ?? []),
+        // A machine of the house: its tableau is expected, here not recited.
+        tableau: { judgment: "absent" as const, at: null, numbers: null },
       })),
     };
-    expect(parseRondeBulletins(JSON.stringify(big))).toEqual(big);
-    expect(JSON.stringify(big).length).toBeLessThan(MAX_BULLETINS_FILE / 4);
+    expect(parseRondeBulletins(rondeBulletinsText(big))).toEqual(big);
+    expect(rondeBulletinsText(big).length).toBeLessThan(MAX_BULLETINS_FILE / 4);
   });
 
   it("every word the ronde writes is one the page can read", () => {

@@ -16,6 +16,8 @@
     "src/maison-rules.ts",
     "src/attentes-rules.ts",
     "src/liaison-api.ts",
+    "src/tableau-api.ts",
+    "src/tableau-rules.ts",
     "src/api.ts"
   ],
   "exclude": []

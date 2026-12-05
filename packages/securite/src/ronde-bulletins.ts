@@ -1,7 +1,8 @@
 /**
  * The last bulletins, as the ronde leaves them for the page (ADR-0040, R2):
  * the measures only — never what the ronde judges (ports, updates, quorum)
- * but the backups (ADR-0043, S2b: ronde-bulletins-backups.ts) — for each
+ * but the backups (ADR-0043, S2b: ronde-bulletins-backups.ts) and the house's
+ * tableau (ADR-0053: ronde-tableau.ts) — for each
  * machine of parc.local.toml, or why it could not be read. The
  * ronde writes the file whole at every pass; the page reads it back here,
  * as strictly as any input: a file out of shape is unreadable, never half shown.
@@ -9,6 +10,7 @@
 import type { Bulletin } from "./bulletin.ts";
 import type { BackupSource } from "./bulletin-backups.ts";
 import { backupsOf, declaredOf, type FileBackup } from "./ronde-bulletins-backups.ts";
+import { type FileTableau, tableauOf } from "./ronde-tableau.ts";
 
 /** Where the ronde leaves the last bulletins, overwritten at every pass. */
 export const RONDE_BULLETINS_PATH =
@@ -20,7 +22,7 @@ export const MAX_BULLETINS_FILE = 256 * 1024;
 const MAX_MACHINES = 20;
 const MAX_DISKS = 12;
 
-export type BulletinMeasures = Omit<Bulletin, "version" | "health" | "backups">;
+export type BulletinMeasures = Omit<Bulletin, "version" | "health" | "backups" | "tableau">;
 
 /**
  * The measures only (ADR-0040, R1): picked field by field, so that a field
@@ -54,6 +56,11 @@ export type MachineRead =
       readonly bulletin: BulletinMeasures;
       readonly declared: readonly BackupSource[];
       readonly backups: readonly FileBackup[] | null;
+      /**
+       * The house's tableau as the ronde judged it (ADR-0053); null when there
+       * is none to say — and then left out of the file (rondeBulletinsText).
+       */
+      readonly tableau: FileTableau | null;
     }
   | {
       readonly name: string;
@@ -136,6 +143,14 @@ function measuresOf(v: unknown): BulletinMeasures {
   };
 }
 
+/**
+ * The file as the ronde writes it: a machine's tableau left out when there is
+ * none to say (ADR-0053), so that a page's server not yet restarted still
+ * reads every other machine. parseRondeBulletins reads it back as it was.
+ */
+export const rondeBulletinsText = (b: RondeBulletins): string =>
+  `${JSON.stringify(b, (key, value) => (key === "tableau" && value === null ? undefined : value))}\n`;
+
 /** The file the page reads, checked whole; throws RondeBulletinsError. */
 export function parseRondeBulletins(raw: string): RondeBulletins {
   if (raw.length > MAX_BULLETINS_FILE) return fail("too large");
@@ -157,7 +172,19 @@ export function parseRondeBulletins(raw: string): RondeBulletins {
     if (names.has(m.name)) return fail("a machine twice");
     names.add(m.name);
     if (m.read === "ok") {
-      if (!keysAre(m, ["name", "read", "bulletin", "declared", "backups"])) {
+      // The tableau's key only where there is one to say: a file of the
+      // ronde before ADR-0053 stays readable for every machine but the house's.
+      const said = Object.hasOwn(m, "tableau");
+      if (
+        !keysAre(m, [
+          "name",
+          "read",
+          "bulletin",
+          "declared",
+          "backups",
+          ...(said ? ["tableau"] : []),
+        ])
+      ) {
         return fail("machine out of shape");
       }
       const declared = declaredOf(m.declared, fail);
@@ -167,6 +194,7 @@ export function parseRondeBulletins(raw: string): RondeBulletins {
         bulletin: measuresOf(m.bulletin),
         declared,
         backups: backupsOf(m.backups, declared, fail),
+        tableau: tableauOf(said ? m.tableau : undefined, declared, fail),
       };
     }
     if (

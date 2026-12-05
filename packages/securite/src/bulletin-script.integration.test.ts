@@ -16,6 +16,8 @@ const SCRIPT = join(
   "serveurs",
   "cenacle-bulletin",
 );
+/** Its part (ADR-0053), mounted beside it: the bulletin finds it there. */
+const PART = join(SCRIPT, "..", "cenacle-bulletin-verdicts");
 const IMAGE = process.env.CENACLE_TEST_DEBIAN_IMAGE ?? "debian:stable-slim";
 
 function recite(): string {
@@ -24,7 +26,19 @@ function recite(): string {
   try {
     return execFileSync(
       "docker",
-      ["run", "--rm", "-v", `${volume}:/srv`, "-v", `${SCRIPT}:/b:ro`, IMAGE, "bash", "/b"],
+      [
+        "run",
+        "--rm",
+        "-v",
+        `${volume}:/srv`,
+        "-v",
+        `${SCRIPT}:/b:ro`,
+        "-v",
+        `${PART}:/cenacle-bulletin-verdicts:ro`,
+        IMAGE,
+        "bash",
+        "/b",
+      ],
       { encoding: "utf8" },
     );
   } finally {
@@ -35,7 +49,7 @@ function recite(): string {
 describe("cenacle-bulletin, recited on a Linux machine", () => {
   it("is read whole: its measures are there and make sense", () => {
     const b = parseBulletin(recite());
-    expect(b.version).toBe(3);
+    expect(b.version).toBe(4);
     expect(b.health).not.toBeNull();
     expect(b.host).not.toBe("");
     expect(Math.abs(b.at - Date.now())).toBeLessThan(5 * 60_000);

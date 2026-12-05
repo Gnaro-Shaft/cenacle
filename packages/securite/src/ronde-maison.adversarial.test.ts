@@ -45,6 +45,7 @@ const bulletin = (backups: readonly BackupState[] | null): Bulletin => ({
     ports: [{ scope: "autre", protocol: "tcp", port: 22 }],
   },
   backups,
+  tableau: null,
 });
 const HOUSE: MachineExpectation = {
   hostname: "maison-vm",

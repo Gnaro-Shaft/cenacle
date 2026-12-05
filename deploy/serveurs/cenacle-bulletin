@@ -1,17 +1,23 @@
 #!/bin/bash
 # What a server says of itself (ADR-0039; version 2 by ADR-0040, version 3 by
-# ADR-0043; two more sources of the house by ADR-0051). Ported from
-# Legion's legion-bulletin-hote (its ADR-029): the same idea, the same form —
-# key=value lines between bulletin=1 and fin=1. Version 1 recited the measures
-# the Parc tab shows; version 2 adds what the ronde judges: a reboot required,
-# updates waiting, services on a replaced library, the cluster's quorum, the
-# ports listening; version 3 adds the state of the backup verdicts present on
-# the machine — never their motifs, which carry addresses and host names.
+# ADR-0043; more sources of the house by ADR-0051; version 4 by ADR-0053).
+# Ported from Legion's legion-bulletin-hote (its ADR-029): the same idea, the
+# same form — key=value lines between bulletin=1 and fin=1. Version 1 recited
+# the measures the Parc tab shows; version 2 adds what the ronde judges: a
+# reboot required, updates waiting, services on a replaced library, the
+# cluster's quorum, the ports listening; version 3 adds the state of the
+# backup verdicts present on the machine — never their motifs, which carry
+# addresses and host names; version 4 adds the house's tableau, numbers only.
 # Nothing else: no logs, no user, no address, no service name, no fail2ban or
 # SSH counters (they are about third parties).
 #
+# Versions 3 and 4 are read by cenacle-bulletin-verdicts, a part of its own,
+# installed root-owned in /usr/local/lib/cenacle/ (beside a copy, for a copy).
+# Without it, or not trusted, the bulletin says nothing at all and fails:
+# never a bulletin that silently lost its verdicts.
+#
 # STRICTLY READ-ONLY: it writes nothing, installs nothing, changes nothing.
-# The backup verdicts are read as the account itself, never through sudo.
+# The verdicts and the tableau are read as the account itself, never through sudo.
 # Two commands go through sudo, both list-only and frozen in
 # /etc/sudoers.d/cenacle, without any free argument (install.sh):
 #   /usr/sbin/needrestart -r l -b     (list, never restart)
@@ -37,8 +43,42 @@ say_if() { [ -n "${2:-}" ] && say "$1" "$2"; }
 # A count: said only when it is one (digits only), else not said at all.
 say_count() { [[ "${2:-}" =~ ^[0-9]{1,9}$ ]] && say "$1" "$2"; }
 
+# Its part, loaded before a word is said: missing, broken or not trusted, no
+# bulletin at all (the Mac says the machine illisible), never one without it.
+# Installed in /usr/local/bin: /usr/local/lib/cenacle/, that path only. A copy
+# anywhere else (deploy/serveurs, a trial): the part right beside it, never a
+# ../lib that someone else may have left there.
+#
+# Trusted only: a plain file, never a link, of root or of the bulletin's own
+# owner, that neither its group nor others may write — nor its folder. Sourced
+# code runs as this account: in /tmp, anyone could have put it there.
+trusted() {
+    local file="$1" dir self owner mode x
+    dir="$(dirname -- "$file")"
+    [ ! -L "$file" ] && [ -f "$file" ] && [ ! -L "$dir" ] && [ -d "$dir" ] || return 1
+    self="$(stat -c %u -- "${BASH_SOURCE[0]}" 2>/dev/null)" || return 1
+    for x in "$file" "$dir/."; do
+        read -r owner mode < <(stat -c '%u %a' -- "$x" 2>/dev/null) || return 1
+        [[ "$owner" =~ ^[0-9]+$ && "$mode" =~ ^[0-7]+$ ]] || return 1
+        [ "$owner" = 0 ] || [ "$owner" = "$self" ] || return 1
+        (( (8#$mode & 8#022) == 0 )) || return 1
+    done
+}
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)"
+if [ "$here" = /usr/local/bin ]; then
+    part=/usr/local/lib/cenacle/cenacle-bulletin-verdicts
+else
+    part="$here/cenacle-bulletin-verdicts"
+fi
+# shellcheck source=cenacle-bulletin-verdicts
+if [ -z "$here" ] || ! trusted "$part" || ! . "$part" ||
+    ! declare -F say_backups say_tableau >/dev/null; then
+    echo "cenacle-bulletin: its part cenacle-bulletin-verdicts is missing or broken" >&2
+    exit 1
+fi
+
 printf 'bulletin=1\n'
-say version 3
+say version 4
 # The name only as a plain label (identity comes from the pinned host key):
 # anything but letters, digits, dots and dashes becomes a dash, 63 at most.
 h="$(hostname 2>/dev/null)"
@@ -213,115 +253,8 @@ if command -v ss >/dev/null 2>&1; then
     fi
 fi
 
-# ── Version 3: the backups on this machine (ADR-0043) ───────────────────────
-#
-# Each writer of Legion's backup chain (and Myriade's, and Cénacle's copy of
-# its base, ADR-0044; and the house's quality, backup and store, ADR-0047 and
-# ADR-0051) leaves a verdict under /var/lib/<source>/verdict, or the folder its
-# line names: verdict=SAIN|MALADE, instant=, depuis= (a number, or "-" when
-# healthy), its own keys, motif= lines, then fin=1. Only the eight sources
-# below are read, each at its fixed path, as this account — never by
-# sudo: a verdict this account cannot read is said "illisible", and the fix
-# belongs to its writer (its unit's UMask), not to a rule here.
-#
-# Said: the verdict, its instant, since when it is ill, and HOW MANY motifs —
-# never their text (rsync, ssh and pvesh messages: addresses, host names).
-# Checked against the keys of ITS source: a key of another source, a key said
-# twice that may not be, a line after fin=1, no fin=1, an instant or a depuis
-# out of shape — "illisible", never a verdict half read. A link, for the file
-# or its folder, is not followed. An absent folder is an absent source.
-#
-# A source given its closed list of motifs (the house's, ADR-0051) is read
-# STRICTLY: a motif out of that list, a line that is no key under a motif
-# (never a motif's second line), SAIN with a motif or MALADE without one —
-# "illisible". Its writer promises that form; it is checked again here.
-backup() {
-    local source="$1" keys="$2" repeat="$3" text out
-    # Its folder: /var/lib/<source>, unless the list below names another.
-    local dir="${4:-/var/lib/$1}"
-    local closed="${5:-}"
-    local file="$dir/verdict"
-    [ -e "$dir" ] || [ -L "$dir" ] || return 0
-    if [ -L "$dir" ] || [ ! -d "$dir" ] || [ ! -x "$dir" ]; then
-        say "sauvegarde.$source.lecture" illisible
-        return 0
-    fi
-    [ -e "$file" ] || [ -L "$file" ] || return 0
-    if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ] ||
-        ! text="$(timeout 2 head -c 65536 -- "$file" 2>/dev/null)"; then
-        say "sauvegarde.$source.lecture" illisible
-        return 0
-    fi
-    if out="$(printf '%s\n' "$text" | awk -v keys="$keys" -v repeat="$repeat" -v closed="$closed" '
-        BEGIN {
-            allowed["verdict"] = allowed["instant"] = allowed["depuis"] = 1
-            n = split(keys, k, ","); for (i = 1; i <= n; i++) allowed[k[i]] = 1
-            n = split("motif," repeat, r, ","); for (i = 1; i <= n; i++) if (r[i] != "") many[r[i]] = 1
-            strict = closed != ""
-            n = split(closed, c, ","); for (i = 1; i <= n; i++) if (c[i] != "") fixed[c[i]] = 1
-        }
-        done { bad = 1; next }
-        $0 == "fin=1" { done = 1; next }
-        {
-            at = index($0, "=")
-            key = at < 2 ? "" : substr($0, 1, at - 1); value = substr($0, at + 1)
-            known = (key in allowed) || (key in many)
-            # A motif may run over several lines (an error quoted whole):
-            # what follows it and is no key of its source is part of it,
-            # never read as a key — and never said. Not for a strict source.
-            if (!known && inmotif && !strict) next
-            inmotif = 0
-            if (!known) { bad = 1; next }
-            if (!(key in many) && (key in seen)) { bad = 1; next }
-            seen[key] = 1
-            if (key == "motif") {
-                motifs++; inmotif = 1
-                if (strict && !(value in fixed)) bad = 1
-            }
-            else if (key == "verdict") verdict = value
-            else if (key == "instant") instant = value
-            else if (key == "depuis") since = value
-        }
-        END {
-            if (bad || !done || !("depuis" in seen)) exit 1
-            if (verdict != "SAIN" && verdict != "MALADE") exit 1
-            # No {m,n} in a regex: mawk, the awk of Debian, does not read it.
-            if (instant !~ /^[1-9][0-9]*$/ || length(instant) > 11) exit 1
-            if (since != "-" && (since !~ /^[1-9][0-9]*$/ || length(since) > 11)) exit 1
-            if (since != "-" && since + 0 > instant + 0) exit 1
-            # Strict: healthy says no motif, ill says at least one.
-            if (strict && (verdict == "SAIN") != (motifs + 0 == 0)) exit 1
-            # The reader takes at most 1000: more is said as 1000, at least that.
-            if (motifs + 0 > 1000) motifs = 1000
-            print "verdict=" verdict
-            print "instant=" instant
-            if (since != "-") print "depuis=" since
-            print "motifs=" motifs + 0
-        }')"; then
-        while IFS= read -r line; do
-            say "sauvegarde.$source.${line%%=*}" "${line#*=}"
-        done <<<"$out"
-    else
-        say "sauvegarde.$source.lecture" illisible
-    fi
-}
-# Each source with its own keys, then those it may say more than once
-# (motif= always may): as the writers write them, read on 17/11/2026.
-backup copie-dumps "libre_go,pool_pct,gardees,controles,corrompus" "invite"
-backup veiller-sauvegardes "invites" "noeud"
-backup copie-bases "libre_go,gardes,controles,fautifs,ecrit_le" "jeu"
-backup myriade-base "chiffre,dernier,taille_octets,gardes,elagues" ""
-backup copie-cenacle "gardes,refusees,derniere" ""
-# Not a backup: the house's weekly quality verdict, on its own VM (ADR-0047).
-# Its folder is root's, 0750; this account may only pass through it (an ACL,
-# --x): it reads the verdict by its name, and lists nothing.
-backup maison "" "" /var/lib/maison/mesure
-# The house's nightly backup, and the guard of its decision store (ADR-0051):
-# in /var/lib/<source>, 0755 and 0644, read as any account. Strict: their
-# writer (maison/verdict.py) says only these words, one per line.
-backup maison-sauvegarde "" "" "" \
-    "identifiants-echec,base-echec,fichiers-echec,menage-echec,controle-echec"
-backup maison-magasin "" "" "" \
-    "service-arrete,service-illisible,journal-absent,journal-illisible,decisions-rompue,baux-rompue,decisions-recule,baux-recule,etat-illisible"
+# ── Versions 3 and 4: what other writers leave here (cenacle-bulletin-verdicts)
+say_backups
+say_tableau
 
 printf 'fin=1\n'

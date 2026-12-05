@@ -20,6 +20,8 @@ const SCRIPT = join(
   "cenacle-bulletin",
 );
 const IMAGE = process.env.CENACLE_TEST_DEBIAN_IMAGE ?? "debian:stable-slim";
+/** Its part (ADR-0053), mounted beside it: the bulletin finds it there. */
+const PART = join(SCRIPT, "..", "cenacle-bulletin-verdicts");
 const DIR = mkdtempSync(join(tmpdir(), "cenacle-bulletin-v2-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 
@@ -82,6 +84,7 @@ let files = 0;
 /** Runs the script in a fresh container, each stand-in mounted at its path. */
 function recite(stubs: Record<string, string>): string {
   const args = ["run", "--rm", "--network", "none", "-v", `${SCRIPT}:/b:ro`];
+  args.push("-v", `${PART}:/cenacle-bulletin-verdicts:ro`);
   for (const [path, content] of Object.entries(stubs)) {
     const file = join(DIR, `stub-${files++}`);
     writeFileSync(file, content);
@@ -188,7 +191,7 @@ EOF`);
 
   it("a plain Debian machine: no reboot asked, nothing off a cluster, nothing it cannot read", () => {
     const b = parseBulletin(recite({}));
-    expect(b.version).toBe(3);
+    expect(b.version).toBe(4);
     expect(b.health?.rebootRequired).toBe(false);
     expect(b.health?.cluster).toBeNull();
     expect(b.health?.servicesToRestart).toBeNull();

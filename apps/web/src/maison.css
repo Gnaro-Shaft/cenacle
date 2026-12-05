@@ -62,3 +62,69 @@ span.ecrit-par-ia {
   opacity: 0.8;
   margin: 0;
 }
+
+/* The house's tableau (ADR-0053): costs, tickets, alerts. */
+.tableau {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tableau-carte h3 {
+  margin-top: 0;
+}
+
+.tableau-etat {
+  font-weight: normal;
+  font-size: 0.9em;
+}
+
+.tableau-couts ul,
+.tableau-tickets ul {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+}
+
+.tableau-couts strong,
+.tableau-tickets strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.tableau-estime,
+.tableau-autre {
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
+/* Nine bars, the oldest week first: a height, never a number in place of one. */
+.tableau-barres {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+  height: 6rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.tableau-barres li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+}
+
+.tableau-barre {
+  display: block;
+  width: 100%;
+  min-height: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.tableau-semaine {
+  font-size: 0.75em;
+  opacity: 0.8;
+}

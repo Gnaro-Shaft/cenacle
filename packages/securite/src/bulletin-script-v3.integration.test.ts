@@ -24,6 +24,8 @@ const SCRIPT = join(
   "cenacle-bulletin",
 );
 const IMAGE = process.env.CENACLE_TEST_DEBIAN_IMAGE ?? "debian:stable-slim";
+/** Its part (ADR-0053), mounted beside it: the bulletin finds it there. */
+const PART = join(SCRIPT, "..", "cenacle-bulletin-verdicts");
 const DIR = mkdtempSync(join(tmpdir(), "cenacle-bulletin-v3-"));
 afterAll(() => rmSync(DIR, { recursive: true, force: true }));
 
@@ -171,6 +173,8 @@ function recite(verdicts: Record<string, string>, setup = ""): string {
       "-v",
       `${SCRIPT}:/b:ro`,
       "-v",
+      `${PART}:/cenacle-bulletin-verdicts:ro`,
+      "-v",
       `${fx}:/fx:ro`,
       IMAGE,
       "bash",
@@ -187,7 +191,7 @@ describe("cenacle-bulletin version 3: the backups on the machine", () => {
   it("five healthy sources: verdict and instant, healthy since nothing, no motif", () => {
     const text = recite(SAIN);
     const b = parseBulletin(text);
-    expect(b.version).toBe(3);
+    expect(b.version).toBe(4);
     expect(b.backups).toEqual(
       ["copie-dumps", "veiller-sauvegardes", "copie-bases", "myriade-base", "copie-cenacle"].map(
         (source) => ({
@@ -330,12 +334,9 @@ describe("cenacle-bulletin version 3: the backups on the machine", () => {
   }, 120_000);
 });
 
-it("the backups are read without sudo (a test reads the script)", () => {
-  const script = readFileSync(SCRIPT, "utf8");
-  const section = script.slice(
-    script.indexOf("# ── Version 3"),
-    script.lastIndexOf("printf 'fin=1"),
-  );
+it("the backups are read without sudo (a test reads the script's part, ADR-0053)", () => {
+  const script = readFileSync(PART, "utf8");
+  const section = script.slice(script.indexOf("# ── Version 3"));
   expect(section.length).toBeGreaterThan(500);
   expect(section).not.toMatch(/\bsudo\s+-|\bsudo\s+\//);
   expect(section).not.toMatch(/\$\(.*sudo/);

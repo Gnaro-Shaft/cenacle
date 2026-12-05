@@ -5,7 +5,7 @@
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { type RondeState, verdictText, worstState } from "@cenacle/securite";
+import { type RondeState, rondeBulletinsText, verdictText, worstState } from "@cenacle/securite";
 import type { PassResult } from "./pass.ts";
 
 export function writeWhole(path: string, text: string): void {
@@ -38,7 +38,7 @@ export function leaveFiles(
   paths: { readonly verdict: string; readonly bulletins: string },
   instantSeconds: number,
 ): RondeState | null {
-  writeWhole(paths.bulletins, `${JSON.stringify(result.bulletins)}\n`);
+  writeWhole(paths.bulletins, rondeBulletinsText(result.bulletins));
   if (result.hosts.length === 0) {
     rmSync(paths.verdict, { force: true });
     return null;

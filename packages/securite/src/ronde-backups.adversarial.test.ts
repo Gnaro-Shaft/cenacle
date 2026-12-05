@@ -37,6 +37,7 @@ const bulletin = (backups: readonly BackupState[] | null, version: 2 | 3 = 3): B
     ports: [{ scope: "autre", protocol: "tcp", port: 22 }],
   },
   backups,
+  tableau: null,
 });
 const expect_ = (backups: readonly BackupSource[]): MachineExpectation => ({
   hostname: "alpha-host",
