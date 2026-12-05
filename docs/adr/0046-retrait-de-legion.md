@@ -95,6 +95,8 @@ La finalité de chacun de ces traitements a pris fin le 22/11 ; les garder sans 
 - **L1** — `deploy/homelab/retrait-legion/` : l'inventaire, ses tests, le `README` des retraits par machine, la liste du Mac et celle des tiers.
 - **L2** — de ma main : les accès chez les tiers, puis la confiance sur le parc, machine par machine.
 - **L3** — de ma main : les fichiers et les unités ; `/var/lib/copie-bases` après S3.
+
+  *Précision du 05/12, au lendemain de S3 :* sur le nœud de sauvegarde, `copie-bases.service|timer` et `/var/lib/copie-bases` sont retirés par les commandes du `README`. L'inventaire y dit « rien ne reste » (code 0), et la ligne grise `copie-bases` a quitté la ronde. L3 est fini partout.
 - **L4** — de ma main : les données, le coffre, le calendrier, le `fstrim`. Puis la précision datée sur les sauvegardes.
 - **L5** — le registre de Legion fermé (une PR dans Legion), puis son dépôt archivé sur GitHub, par moi.
 
