@@ -42,10 +42,11 @@ BEGIN { RS = "\001" }
 #
 # Each writer of Legion's backup chain (and Myriade's, and Cénacle's copy of
 # its base, ADR-0044; and the house's quality, backup, store and ticket purge,
-# ADR-0047, ADR-0051 and ADR-0053) leaves a verdict under
-# /var/lib/<source>/verdict, or the folder its line names: verdict=SAIN|MALADE,
+# ADR-0047, ADR-0051 and ADR-0053; and Myriade's purge, ADR-0047) leaves a
+# verdict under /var/lib/<source>/verdict, or the folder its line names:
+# verdict=SAIN|MALADE,
 # instant=, depuis= (a number, or "-" when healthy), its own keys, motif=
-# lines, then fin=1. Only the nine sources below are read, each at its fixed
+# lines, then fin=1. Only the ten sources below are read, each at its fixed
 # path, as this account — never by sudo: a verdict this account cannot read
 # is said "illisible", and the fix belongs to its writer (its unit's UMask),
 # not to a rule here.
@@ -57,8 +58,8 @@ BEGIN { RS = "\001" }
 # out of shape — "illisible", never a verdict half read. A link, for the file
 # or its folder, is not followed. An absent folder is an absent source.
 #
-# A source given its closed list of motifs (the house's, ADR-0051) is read
-# STRICTLY: a motif out of that list, a line that is no key under a motif
+# A source given its closed list of motifs (the house's, ADR-0051, and
+# Myriade's purge) is read STRICTLY: a motif out of that list, a line that is no key under a motif
 # (never a motif's second line), SAIN with a motif or MALADE without one, a
 # file not whole (above) — "illisible". Its writer promises that form; it is
 # checked again here.
@@ -157,6 +158,10 @@ say_backups() {
         "service-arrete,service-illisible,journal-absent,journal-illisible,decisions-rompue,baux-rompue,decisions-recule,baux-recule,etat-illisible,purges-rompue,purges-recule,purge-en-retard"
     backup maison-purge-tickets "" "" "" \
         "empreinte-changee,table-inconnue,cloture-sans-date,piece-jointe,base-echec,bilan-illisible,menage-echec,fichiers-echec"
+    # Myriade's nightly purge, on its own VM: whether it ran, and what is still
+    # there past its term (ADR-0047, 25/12). 0755 and 0644, strict likewise.
+    backup myriade-purge "" "" "" \
+        "purge-echec,base-echec,table-inconnue,espace-inconnu,conversations-echues,fils-orphelins,initiatives-echues,propositions-echues,masques-echus,ecritures-echues,taches-echues,delegations-echues,faits-echus,preferences-echues"
 }
 
 # ── Version 4: the house's tableau (ADR-0053) ───────────────────────────────
