@@ -12,7 +12,7 @@
     "@cenacle/mail": "0.0.0",
     "@cenacle/prospection": "0.0.0",
     "@cenacle/securite": "0.0.0",
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "hono": "4.13.23"
   },
   "exports": {

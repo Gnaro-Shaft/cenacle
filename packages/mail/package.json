@@ -13,8 +13,8 @@
     "@cenacle/core": "0.0.0",
     "@cenacle/journal": "0.0.0",
     "imapflow": "2.12.2",
-    "nodemailer": "10.6.2",
-    "postal-mime": "4.2.1",
+    "nodemailer": "10.6.10",
+    "postal-mime": "4.2.2",
     "smol-toml": "1.9.1"
   }
 }
