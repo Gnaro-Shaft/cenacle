@@ -92,6 +92,9 @@ const LABEL = /^[A-Za-z0-9 ._()+-]{1,100}$/;
 const VERSION = /^\d{1,3}(?:\.\d{1,4}){0,3}$/;
 const NAME = /^[A-Za-z0-9 .()+-]{1,60}$/;
 
+/** Apple writes « macOS 27.3.1 » with a no-break space: read as a plain one. */
+const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
 /**
  * `softwareupdate -l`. A point release of macOS or an update of Safari is a
  * security matter; a new major version of macOS is only news.
@@ -105,8 +108,8 @@ export function parseSoftwareUpdate(raw: string, currentMacMajor: number): Obser
   const blocks = text.split(/^\* Label: /m).slice(1);
   for (const block of blocks.slice(0, 30)) {
     const [labelLine = "", details = ""] = block.split("\n");
-    const label = labelLine.trim();
-    const title = /Title: ([^,]+),/.exec(details)?.[1]?.trim() ?? "";
+    const label = plainSpaces(labelLine).trim();
+    const title = plainSpaces(/Title: ([^,]+),/.exec(details)?.[1] ?? "").trim();
     const version = /Version: ([^,]+),/.exec(details)?.[1]?.trim() ?? "";
     if (!LABEL.test(label) || !NAME.test(title) || !VERSION.test(version)) {
       throw new CheckOutputError("softwareupdate");
@@ -121,7 +124,9 @@ export function parseSoftwareUpdate(raw: string, currentMacMajor: number): Obser
       title: upgrade
         ? `Nouvelle version majeure disponible : ${title} (à prévoir, pas urgent)`
         : `Mise à jour en attente : ${title.includes(version) ? title : `${title} ${version}`}`,
-      params: { label },
+      // The install command needs Apple's exact label: rewritten, it would name no
+      // update. Then no command, and the advice (System Settings) is enough.
+      params: label === labelLine.trim() ? { label } : {},
     });
   }
   return out;
