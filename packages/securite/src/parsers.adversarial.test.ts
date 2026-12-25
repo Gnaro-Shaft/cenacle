@@ -87,6 +87,64 @@ describe("the Mac's answers", () => {
     expect(parseSoftwareUpdate("No new software available.\n", 26)).toEqual([]);
   });
 
+  // What a Mac answered on 2026-12-25: the space after « macOS » is a no-break one.
+  // The whole answer was refused, and no macOS update was ever told.
+  const real = (space: string) =>
+    SU(
+      "* Label: Command Line Tools for Xcode 27.3-27.3\n\tTitle: Command Line Tools for Xcode 27.3, Version: 27.3, Size: 1KiB, Recommended: YES, \n" +
+        `* Label: macOS${space}27.3.1-26C91\n\tTitle: macOS${space}27.3.1, Version: 27.3.1, Size: 1KiB, Recommended: YES, Action: restart, \n`,
+    );
+
+  it.each([
+    ["a no-break space", "\u00a0"],
+    ["a narrow no-break space", "\u202f"],
+  ])(
+    "macOS written with %s: read, in plain words, without a command that would fail",
+    (_, space) => {
+      const got = parseSoftwareUpdate(real(space), 27);
+      expect(got.map((o) => [o.type, o.target, o.occurrence, o.severity])).toEqual([
+        ["software_update", "Command Line Tools for Xcode 27.3", "27.3", "moyen"],
+        ["software_update", "macOS 27.3.1", "27.3.1", "moyen"],
+      ]);
+      expect(got[1]?.title).toBe("Mise à jour en attente : macOS 27.3.1");
+      const fixes = got.map((o) => fixFor(o, o.params));
+      expect(fixes[0]?.command).toBe(
+        'softwareupdate --install "Command Line Tools for Xcode 27.3-27.3"',
+      );
+      expect(fixes[1]?.command).toBeNull();
+      expect(fixes[1]?.advice).toMatch(/Réglages Système/);
+      // The same finding whatever the space: it does not close and reopen.
+      expect(parseSoftwareUpdate(real(" "), 27)[1]).toMatchObject({
+        target: got[1]?.target,
+        occurrence: got[1]?.occurrence,
+      });
+    },
+  );
+
+  it("a new major version with that space is still only news", () => {
+    expect(parseSoftwareUpdate(real("\u00a0"), 26)[1]).toMatchObject({
+      type: "macos_upgrade",
+      severity: "info",
+    });
+  });
+
+  it.each([
+    ["an invisible character", "macOS\u200b27.3.1"],
+    ["a line separator", "macOS\u202827.3.1"],
+    ["a direction mark", "macOS\u202e27.3.1"],
+    ["a title of no-break spaces only", "\u00a0\u00a0"],
+  ])("%s is still refused: could not run, never 'all is well'", (_, title) => {
+    expect(() =>
+      parseSoftwareUpdate(SU(`* Label: macOS 27.3.1\n\tTitle: ${title}, Version: 27.3.1, \n`), 27),
+    ).toThrow(CheckOutputError);
+  });
+
+  it("a damaged second update: the whole answer is refused, not half told", () => {
+    expect(() => parseSoftwareUpdate(real("\u00a0").replace("Version: 27.3.1", ""), 27)).toThrow(
+      CheckOutputError,
+    );
+  });
+
   it("a label that could break a command is refused, not passed on", () => {
     expect(() =>
       parseSoftwareUpdate(SU(`* Label: x"; ${WIPE}; "\n\tTitle: Safari, Version: 1.0, \n`), 26),
