@@ -9,12 +9,7 @@
  *
  * Read in process (the verdict is a file of mine), never through a program.
  */
-import {
-  type CheckResult,
-  parseLegionVerdict,
-  parseRondeSource,
-  RONDE_SOURCES,
-} from "@cenacle/securite";
+import { type CheckResult, parseRondeSource, RONDE_SOURCES, readVerdict } from "@cenacle/securite";
 
 export const SERVERS_CHECK = "legion_ronde";
 
@@ -37,8 +32,9 @@ export function rondeResults(
   }
   if (raw === null) return [{ check: SERVERS_CHECK, ran: false }];
   try {
-    const observations = parseLegionVerdict(raw, nowMs, RONDE_SOURCES[source].staleMs);
-    return [{ check: SERVERS_CHECK, ran: true, observations }];
+    // With what it could not see: a silent machine closes none of its findings (ADR-0054).
+    const seen = readVerdict(raw, nowMs, RONDE_SOURCES[source].staleMs);
+    return [{ check: SERVERS_CHECK, ran: true, ...seen }];
   } catch {
     // Cut short, out of shape, too old or from the future: proves nothing.
     return [{ check: SERVERS_CHECK, ran: false }];

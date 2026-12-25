@@ -88,7 +88,7 @@ describe("the weekly review (J6b)", () => {
         f(3, new Date("2026-10-11T05:30:00Z")),
       ],
       accepted: [],
-    });
+    })[0]?.text;
     expect(text).toMatch(/1 constat\(s\) à traiter, 2 pris en charge/);
     expect(text).toMatch(/🔧 Pris en charge le 17 octobre · Constat 2/);
     expect(text).toMatch(/⏰ Pris en charge le 11 octobre, toujours pas corrigé · Constat 3/);

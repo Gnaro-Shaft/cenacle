@@ -34,8 +34,23 @@ export interface Observation extends FindingKey {
   readonly params?: Readonly<Record<string, string>>;
 }
 
+/**
+ * Something a check that ran could not see this time (ADR-0054): a machine
+ * that did not answer ("all"), or only some kinds of findings on it.
+ */
+export interface Unseen {
+  readonly target: string;
+  readonly types: "all" | readonly string[];
+}
+
 export type CheckResult =
-  | { readonly check: string; readonly ran: true; readonly observations: readonly Observation[] }
+  | {
+      readonly check: string;
+      readonly ran: true;
+      readonly observations: readonly Observation[];
+      /** What it did not see: absent from the observations, never "gone". */
+      readonly unseen?: readonly Unseen[];
+    }
   | { readonly check: string; readonly ran: false };
 
 export class CheckOutputError extends Error {

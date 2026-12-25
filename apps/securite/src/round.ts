@@ -4,7 +4,8 @@
  * hour; reconcile with what was known. A new finding speaks at once when it
  * is serious (critical at any hour, high once today's report has gone); the rest waits
  * for the morning report, sent by the first round after 7:30, once a day —
- * with the Monday review. Told only once the message has left. Then the
+ * with the Monday review. Told only once the message naming it has left; a
+ * serious one still open after three days is recalled once (ADR-0054). Then the
  * purge. Only counts reach the journal.
  */
 import type { Journal, SecuriteStore, StoredFinding } from "@cenacle/journal";
@@ -15,6 +16,7 @@ import {
   networkDue,
   type ReportFinding,
   reconcile,
+  reminderDue,
   reportDue,
   SEVERITIES,
   speaksAtOnce,
@@ -62,6 +64,8 @@ export interface RoundOutcome {
   readonly report: boolean;
   readonly opened: number;
   readonly resolved: number;
+  /** Still open after three days, said once more with the report (ADR-0054). */
+  readonly reminded: number;
   readonly open: number;
   readonly weekly: boolean;
   readonly purged: number;
@@ -110,50 +114,57 @@ export async function runRound(deps: RoundDeps): Promise<RoundOutcome> {
   );
   for (const f of worstFirst.slice(0, MAX_COMMENTS)) comments.set(f.id, await deps.comment(f));
   const open = await deps.store.open();
+  const last = await deps.lastWeekly();
+  const weekly =
+    isReport && isMonday(now) && (last === null || now.getTime() - last.getTime() > WEEK_GAP_MS);
+  // Not on the day of the review, which names everything still open.
+  const fresh = new Set(opened.map((f) => f.id));
+  const reminded =
+    isReport && !weekly
+      ? open.filter((f) => !fresh.has(f.id) && reminderDue(f, now, lastReport))
+      : [];
   const daily = formatDaily({
     date: now,
     opened: opened.map((f) => report(f, comments.get(f.id))),
     resolved: resolved.map((f) => report(f)),
+    reminded: reminded.map((f) => report(f)),
     openTotal: open.length,
   });
-  if (daily !== null) {
-    // Told once it has left: a message that fails is sent again next round.
+  const gone = new Set(resolved.map((f) => f.id));
+  const told = { opened: 0, resolved: 0, reminded: 0 };
+  for (const page of daily) {
+    // Told once the message that names it has left: one that fails, or finds no
+    // room, is said again next time.
     await deps.send(
-      daily,
-      opened.map((f) => f.id),
+      page.text,
+      page.ids.filter((id) => !gone.has(id)),
     );
-    await deps.store.markSignaled(
-      opened.map((f) => f.id),
-      resolved.map((f) => f.id),
-    );
+    const first = page.ids.filter((id) => fresh.has(id));
+    const over = page.ids.filter((id) => gone.has(id));
+    await deps.store.markSignaled(first, over);
+    told.opened += first.length;
+    told.resolved += over.length;
+    told.reminded += page.ids.length - first.length - over.length;
   }
-  if (isReport) {
-    await deps.journal.append({
-      agent: AGENT,
-      type: "securite.rapport",
-      payload: { opened: opened.length, resolved: resolved.length },
-    });
-  }
-
-  const last = await deps.lastWeekly();
-  const weekly =
-    isReport && isMonday(now) && (last === null || now.getTime() - last.getTime() > WEEK_GAP_MS);
   if (weekly) {
     const accepted = await deps.store.accepted();
-    const toFix = open.filter((f) => f.status === "ouvert").map((f) => f.id);
-    await deps.send(
-      formatWeekly({
-        date: now,
-        open: open.map((f) => report(f)),
-        accepted: accepted.map((f) => ({
-          ...report(f),
-          reason: f.reason ?? "",
-          acceptedAt: f.acceptedAt ?? now,
-        })),
-        trust: (await deps.trust?.()) ?? [],
-      }),
-      toFix,
-    );
+    const toFix = new Set(open.filter((f) => f.status === "ouvert").map((f) => f.id));
+    const review = formatWeekly({
+      date: now,
+      open: open.map((f) => report(f)),
+      accepted: accepted.map((f) => ({
+        ...report(f),
+        reason: f.reason ?? "",
+        acceptedAt: f.acceptedAt ?? now,
+      })),
+      trust: (await deps.trust?.()) ?? [],
+    });
+    for (const page of review) {
+      await deps.send(
+        page.text,
+        page.ids.filter((id) => toFix.has(id)),
+      );
+    }
     await deps.journal.append({
       agent: AGENT,
       type: "securite.bilan",
@@ -161,14 +172,22 @@ export async function runRound(deps: RoundDeps): Promise<RoundOutcome> {
     });
   }
 
+  // Last: a Monday review that did not leave is due again next round, with its report.
+  if (isReport) {
+    await deps.journal.append({
+      agent: AGENT,
+      type: "securite.rapport",
+      payload: told,
+    });
+  }
+
   const outcome = {
     checks: results.length,
     network,
     impossible: results.filter((r) => !r.ran).length,
-    urgent: isReport || daily === null ? 0 : opened.length,
+    urgent: isReport ? 0 : told.opened,
     report: isReport,
-    opened: daily === null ? 0 : opened.length,
-    resolved: daily === null ? 0 : resolved.length,
+    ...told,
     open: open.length,
     weekly,
     purged: await deps.store.purge(now),

@@ -2,17 +2,11 @@
 // seen again at least 10 minutes later is open (sooner, still a candidate); gone from a check that ran is resolved; a check that
 // could not run closes nothing and is itself a finding; an accepted risk
 // stays quiet for its occurrence, and a new occurrence is a new finding.
-// The messages: nothing changed, no message; never over Telegram's limit;
+// The messages: nothing changed, no message (their pages: report-pages.adversarial.test.ts);
 // the command comes from the catalogue, the CTO's word is marked as AI.
 import { describe, expect, it } from "vitest";
 import { type ActiveFinding, DEBOUNCE_MINUTES, reconcile } from "./lifecycle.ts";
-import {
-  AI_NOTICE,
-  formatDaily,
-  formatWeekly,
-  type ReportFinding,
-  TELEGRAM_MAX,
-} from "./report.ts";
+import { AI_NOTICE, formatDaily, formatWeekly, type ReportFinding } from "./report.ts";
 import type { CheckResult, Observation } from "./types.ts";
 
 const fw: Observation = {
@@ -183,7 +177,7 @@ const NOW = new Date("2026-10-12T05:30:00Z");
 
 describe("the messages", () => {
   it("nothing opened, nothing resolved: no message at all", () => {
-    expect(formatDaily({ date: NOW, opened: [], resolved: [], openTotal: 3 })).toBeNull();
+    expect(formatDaily({ date: NOW, opened: [], resolved: [], openTotal: 3 })).toEqual([]);
   });
 
   it("each new finding: the catalogue's advice and command, the CTO's word marked as AI, worst first", () => {
@@ -202,7 +196,7 @@ describe("the messages", () => {
         ],
         resolved: [finding(7, { title: "Gatekeeper réactivé" })],
         openTotal: 2,
-      }) ?? "";
+      })[0]?.text ?? "";
     expect(text.indexOf("n°1")).toBeLessThan(text.indexOf("n°2"));
     expect(text).toContain(
       "⌨ À lancer toi-même : sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on",
@@ -212,17 +206,6 @@ describe("the messages", () => {
     expect(text).toContain(AI_NOTICE);
   });
 
-  it("never over Telegram's limit; the left-out are counted, the hint is kept", () => {
-    const many = Array.from({ length: 60 }, (_, i) =>
-      finding(i + 1, { title: `Constat ${"t".repeat(250)}`, comment: "c".repeat(390) }),
-    );
-    const text = formatDaily({ date: NOW, opened: many, resolved: [], openTotal: 60 }) ?? "";
-    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX);
-    expect(text).toMatch(/\+ \d+ autre\(s\) constat\(s\)/);
-    expect(text).toMatch(/accepter <n°>/);
-    expect(text.endsWith(AI_NOTICE)).toBe(true);
-  });
-
   it("the weekly review: open findings and accepted risks with their reason", () => {
     const text = formatWeekly({
       date: NOW,
@@ -230,9 +213,11 @@ describe("the messages", () => {
       accepted: [
         { ...finding(4, { title: "Tailscale" }), reason: "mise à jour vendredi", acceptedAt: NOW },
       ],
-    });
+    })[0]?.text;
     expect(text).toMatch(/1 constat\(s\) à traiter, 0 pris en charge/);
     expect(text).toContain("raison : mise à jour vendredi");
-    expect(formatWeekly({ date: NOW, open: [], accepted: [] })).toMatch(/Aucun constat ouvert/);
+    expect(formatWeekly({ date: NOW, open: [], accepted: [] })[0]?.text).toMatch(
+      /Aucun constat ouvert/,
+    );
   });
 });

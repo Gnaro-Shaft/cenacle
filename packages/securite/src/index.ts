@@ -147,6 +147,7 @@ export {
   type LegionView,
   legionView,
   parseLegionVerdict,
+  readVerdict,
 } from "./parse-legion.ts";
 export {
   parseFileVault,
@@ -188,15 +189,16 @@ export {
   parseProjects,
   secretsCheck,
 } from "./projects.ts";
+export { REMIND_AFTER_DAYS, reminderDue } from "./reminder.ts";
 export {
   type AcceptedFinding,
   AI_NOTICE,
   formatDaily,
   formatWeekly,
   type ReportFinding,
-  TELEGRAM_MAX,
   type TrustLine,
 } from "./report.ts";
+export { MAX_PAGES, type Page, TELEGRAM_MAX } from "./report-pages.ts";
 export {
   BACKUP_FUTURE_MS,
   BACKUP_JUDGMENTS,

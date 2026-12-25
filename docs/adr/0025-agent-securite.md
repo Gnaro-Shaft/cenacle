@@ -160,7 +160,7 @@ Hors de cette révision : un nom ou un groupe absent de la forme, un chemin apr�
 
 - **Un agent qui corrige seul** : contraire à la charte, et un agent avec `sudo` est une porte.
 - **Des commandes proposées par le modèle** : un avis ou un flux piégé pourrait lui en souffler une.
-- **Une alerte à chaque passage** : du bruit ; seul ce qui change est dit, le reste attend le bilan du lundi.
+- **Une alerte à chaque passage** : du bruit ; seul ce qui change est dit, le reste attend le bilan du lundi. *(Précisé par l'ADR-0054 : un seul rappel, au bout de trois jours, pour ce qui est grave.)*
 
 ## Révision du 2026-11-16 — la source de la ronde, et les deux rondes comparées (ADR-0040, palier R3)
 

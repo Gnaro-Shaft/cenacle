@@ -13,10 +13,12 @@
  *    silent while the same occurrence is seen; a new occurrence is new.
  *  - A check that could not run closes nothing; it is itself a finding
  *    ("check_impossible"), resolved when the check runs again.
+ *  - Nor does a check that ran without seeing this target (a machine that did
+ *    not answer, ADR-0054): its findings stay as they are, candidates included.
  *  - A CERT-FR advisory out of the feed is not "resolved" — nothing was
  *    fixed: it expires, quietly (J6e3).
  */
-import type { CheckResult, FindingKey, Observation, Severity } from "./types.ts";
+import type { CheckResult, FindingKey, Observation, Severity, Unseen } from "./types.ts";
 import { keyOf } from "./types.ts";
 
 export type ActiveStatus = "candidat" | "ouvert" | "pris_en_charge" | "accepte" | "refuse";
@@ -89,16 +91,22 @@ const impossible = (check: string): SeenObservation => ({
 const settled = (f: ActiveFinding, now: Date): boolean =>
   now.getTime() - f.firstSeen.getTime() >= DEBOUNCE_MS;
 
+/** The check says it did not see this finding's place: its absence proves nothing. */
+const hides = (unseen: readonly Unseen[] | undefined, f: ActiveFinding): boolean =>
+  (unseen ?? []).some(
+    (u) => u.target === f.target && (u.types === "all" || u.types.includes(f.type)),
+  );
+
 export function reconcile(
   active: readonly ActiveFinding[],
   results: readonly CheckResult[],
   now: Date,
 ): Plan {
   const seen = new Map<string, SeenObservation>();
-  const ran = new Set<string>();
+  const ran = new Map<string, readonly Unseen[] | undefined>();
   for (const r of results) {
     if (r.ran) {
-      ran.add(r.check);
+      ran.set(r.check, r.unseen);
       for (const o of r.observations) seen.set(keyOf(o), { ...o, check: r.check });
     } else {
       const o = impossible(r.check);
@@ -124,7 +132,7 @@ export function reconcile(
   for (const a of active) {
     if (seen.has(keyOf(a)) || a.status === "accepte" || a.status === "refuse") continue;
     // Only a check that really ran can say a situation is gone.
-    if (!ran.has(a.check)) continue;
+    if (!ran.has(a.check) || hides(ran.get(a.check), a)) continue;
     if (a.status === "candidat") plan.drop.push(a.id);
     else if (EXPIRE_ON_ABSENCE.includes(a.type)) plan.expire.push(a.id);
     else plan.resolve.push(a.id);
