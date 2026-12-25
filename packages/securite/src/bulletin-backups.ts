@@ -26,6 +26,8 @@ export const BACKUP_SOURCES = [
   "maison-magasin",
   // The house's nightly ticket purge (ADR-0053).
   "maison-purge-tickets",
+  // Myriade's nightly purge, and what it left past its term (ADR-0047).
+  "myriade-purge",
 ] as const;
 export type BackupSource = (typeof BACKUP_SOURCES)[number];
 
@@ -40,7 +42,7 @@ export interface SourceFacts {
   readonly rhythm: "nightly" | "weekly";
   /**
    * Its findings: a backup lost comes with the morning report (ADR-0043); a
-   * bad week of the house, or a purge refused, less (ADR-0047, ADR-0053).
+   * bad week of the house, or a purge gone wrong, less (ADR-0047, ADR-0053).
    */
   readonly severity: Severity;
 }
@@ -76,6 +78,8 @@ export const SOURCE_FACTS: Readonly<Record<BackupSource, SourceFacts>> = {
     ...nightly("maison-purge-tickets", "purge des tickets de la maison"),
     severity: "moyen",
   },
+  // Likewise: data kept a few days past its term, none lost (ADR-0047).
+  "myriade-purge": { ...nightly("myriade-purge", "purge de Myriade"), severity: "moyen" },
 };
 
 export type BackupState =

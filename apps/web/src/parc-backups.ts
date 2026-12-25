@@ -38,6 +38,8 @@ const COMMANDS: Readonly<Record<string, string>> = {
   "maison-sauvegarde": "cat /var/lib/maison-sauvegarde/verdict",
   "maison-magasin": "cat /var/lib/maison-magasin/verdict",
   "maison-purge-tickets": "cat /var/lib/maison-purge-tickets/verdict",
+  // Myriade's nightly purge, likewise (ADR-0047).
+  "myriade-purge": "cat /var/lib/myriade-purge/verdict",
 };
 const commandFor = (source: string) =>
   (Object.hasOwn(COMMANDS, source) ? COMMANDS[source] : null) ?? null;

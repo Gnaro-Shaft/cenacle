@@ -21,7 +21,8 @@
 #   sauvegardes     the backup verdicts its bulletin must recite (ADR-0043), among
 #                   copie-dumps, veiller-sauvegardes, copie-bases, myriade-base,
 #                   copie-cenacle, maison (8 days, ADR-0047), maison-sauvegarde,
-#                   maison-magasin (ADR-0051); a declared one ill, missing,
+#                   maison-magasin (ADR-0051), maison-purge-tickets (ADR-0053),
+#                   myriade-purge (ADR-0047); a declared one ill, missing,
 #                   unreadable, older than 36 h or from the future: MALADE.
 #                   None declared, none judged.
 
