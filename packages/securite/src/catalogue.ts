@@ -175,7 +175,11 @@ const CATALOGUE: Readonly<Record<string, Builder>> = {
     };
   },
   serveur_autre: (_k, p) => ({
-    advice: `${on(p)}motif signalé par la ronde : à examiner sur la machine.`,
+    // A silent machine (ADR-0054): its other findings wait for it, none is closed.
+    advice:
+      p.silent === "1"
+        ? "Voir si la machine est allumée et joignable, puis si sa clé et son bulletin sont en ordre. Tant qu'elle se tait, rien n'y est surveillé, et ses autres constats restent ouverts."
+        : `${on(p)}motif signalé par la ronde : à examiner sur la machine.`,
     command: null,
   }),
   // My other projects (J6e2): never a 🔧, the commands are for me to run there.

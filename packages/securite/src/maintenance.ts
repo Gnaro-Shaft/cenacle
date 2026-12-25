@@ -10,7 +10,7 @@
  */
 import { parse } from "smol-toml";
 import { dueOnceADay } from "./cadence.ts";
-import { TELEGRAM_MAX } from "./report.ts";
+import { TELEGRAM_MAX } from "./report-pages.ts";
 import { SERVER_CATALOGUE, type ServerActionName, sparedOf } from "./servers.ts";
 
 export const RECAP_AT = { hour: 9, minute: 0 } as const;

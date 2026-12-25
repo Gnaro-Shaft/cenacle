@@ -3,12 +3,13 @@
  * only what changed (opened, resolved) — nothing at all when nothing changed;
  * each Monday, everything still open and every risk I accepted. Each finding
  * with the catalogue's advice and command; the CTO's comment marked as
- * AI-generated. Never longer than Telegram takes: what does not fit is counted.
+ * AI-generated. Too long for one Telegram message: several (ADR-0054), each
+ * saying which findings it names.
  */
 import { fixFor } from "./catalogue.ts";
+import { type Block, type Page, paginate } from "./report-pages.ts";
 import { type FindingKey, SEVERITY_LABEL, type Severity } from "./types.ts";
 
-export const TELEGRAM_MAX = 4096;
 export const AI_NOTICE =
   "🤖 Les commentaires du CTO sont générés par le modèle local (IA) : à vérifier.";
 const ACCEPT_HINT = 'Accepter un risque : npm run securite -- accepter <n°> "raison"';
@@ -75,44 +76,32 @@ function openBlock(f: ReportFinding, withFix: boolean): string {
   return lines.join("\n");
 }
 
-/** Blocks under a head, within Telegram's limit; the notice and the hint always kept. */
-function assemble(head: string, sections: readonly string[][], tail: readonly string[]): string {
-  const footer = tail.length > 0 ? `\n\n${tail.join("\n")}` : "";
-  const total = sections.reduce((n, s) => n + s.length, 0);
-  const more = (n: number) =>
-    `\n\n+ ${n} autre(s) constat(s), sans place ici : npm run securite -- constats`;
-  const room = TELEGRAM_MAX - footer.length - more(total).length;
-  let body = head.slice(0, room);
-  let shown = 0;
-  for (const blocks of sections) {
-    for (const block of blocks) {
-      const next = `${body}\n\n${block}`;
-      if (next.length > room) return body + more(total - shown) + footer;
-      body = next;
-      shown += 1;
-    }
-  }
-  return body + footer;
-}
-
 export interface DailyInput {
   readonly date: Date;
   readonly opened: readonly ReportFinding[];
   readonly resolved: readonly ReportFinding[];
+  /** Still open after three days (reminder.ts): said once more. */
+  readonly reminded?: readonly ReportFinding[];
   readonly openTotal: number;
 }
 
-/** Null when nothing changed: no message at all. */
-export function formatDaily(input: DailyInput): string | null {
-  if (input.opened.length === 0 && input.resolved.length === 0) return null;
+const block = (f: ReportFinding, text: string): Block => ({ id: f.id, text });
+
+/** Empty when nothing changed and nothing is to recall: no message at all. */
+export function formatDaily(input: DailyInput): readonly Page[] {
+  const reminded = input.reminded ?? [];
+  if (input.opened.length + input.resolved.length + reminded.length === 0) return [];
   const head = [
     `🛡 Sécurité — ${heading(input.date)}`,
-    `${input.opened.length} nouveau(x) constat(s), ${input.resolved.length} résolu(s) ; ${input.openTotal} ouvert(s) en tout.`,
+    `${input.opened.length} nouveau(x) constat(s), ${input.resolved.length} résolu(s)${reminded.length > 0 ? `, ${reminded.length} rappel(s)` : ""} ; ${input.openTotal} ouvert(s) en tout.`,
   ].join("\n");
-  const opened = worstFirst(input.opened).map((f) => openBlock(f, true));
-  const resolved = input.resolved.map((f) => `✔ Résolu · ${f.title} (constat n°${f.id})`);
+  const opened = worstFirst(input.opened).map((f) => block(f, openBlock(f, true)));
+  const recalled = worstFirst(reminded).map((f) =>
+    block(f, `⏰ Toujours pas réglé\n${openBlock({ ...f, comment: null }, true)}`),
+  );
+  const resolved = input.resolved.map((f) => block(f, `✔ Résolu · ${f.title} (constat n°${f.id})`));
   const tail = [ACCEPT_HINT, ...(input.opened.some((f) => f.comment) ? [AI_NOTICE] : [])];
-  return assemble(head, [opened, resolved], tail);
+  return paginate(head, [...opened, ...recalled, ...resolved], tail);
 }
 
 /** One line of the trust record (J6d): a delegable action, its counts, its state. */
@@ -146,7 +135,7 @@ const trustBlock = (t: TrustLine) =>
 
 const STALE_TAKEN_MS = 7 * 24 * 3_600_000;
 
-export function formatWeekly(input: WeeklyInput): string {
+export function formatWeekly(input: WeeklyInput): readonly Page[] {
   const toFix = input.open.filter((f) => f.takenAt == null);
   const taken = input.open.filter((f) => f.takenAt != null);
   const head = [
@@ -156,16 +145,25 @@ export function formatWeekly(input: WeeklyInput): string {
       : `${toFix.length} constat(s) à traiter, ${taken.length} pris en charge.`,
   ].join("\n");
   const open = [
-    ...worstFirst(toFix).map((f) => openBlock({ ...f, comment: null }, true)),
+    ...worstFirst(toFix).map((f) => block(f, openBlock({ ...f, comment: null }, true))),
     ...worstFirst(taken).map((f) => {
       const late = input.date.getTime() - (f.takenAt?.getTime() ?? 0) > STALE_TAKEN_MS;
-      return `${late ? "⏰" : "🔧"} Pris en charge le ${day(f.takenAt ?? input.date)}${late ? ", toujours pas corrigé" : ""} · ${f.title} (constat n°${f.id})`;
+      return block(
+        f,
+        `${late ? "⏰" : "🔧"} Pris en charge le ${day(f.takenAt ?? input.date)}${late ? ", toujours pas corrigé" : ""} · ${f.title} (constat n°${f.id})`,
+      );
     }),
   ];
-  const accepted = input.accepted.map(
-    (f) =>
+  const accepted = input.accepted.map((f) =>
+    block(
+      f,
       `☑ Accepté le ${day(f.acceptedAt)} · ${f.title} (constat n°${f.id}) — raison : ${f.reason}`,
+    ),
   );
-  const trust = (input.trust ?? []).map(trustBlock);
-  return assemble(head, [open, accepted, trust], input.open.length > 0 ? [ACCEPT_HINT] : []);
+  const trust = (input.trust ?? []).map((t): Block => ({ id: null, text: trustBlock(t) }));
+  return paginate(
+    head,
+    [...open, ...accepted, ...trust],
+    input.open.length > 0 ? [ACCEPT_HINT] : [],
+  );
 }

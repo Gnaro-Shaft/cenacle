@@ -14,7 +14,7 @@ import {
   recapDue,
   SPARED_VALID_MS,
 } from "./maintenance.ts";
-import { TELEGRAM_MAX } from "./report.ts";
+import { TELEGRAM_MAX } from "./report-pages.ts";
 
 // Paris is UTC+1 on these dates (after the last Sunday of October).
 const at = (iso: string) => new Date(iso);

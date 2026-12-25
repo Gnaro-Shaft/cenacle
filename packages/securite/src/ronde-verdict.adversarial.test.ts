@@ -137,7 +137,9 @@ describe("read back by the security agent (parse-legion.ts)", () => {
       o.target.startsWith("d"),
     );
     expect(failures).toHaveLength(6);
-    expect(failures.every((o) => o.type === "serveur_autre" && o.severity === "moyen")).toBe(true);
+    expect(failures.every((o) => o.type === "serveur_autre")).toBe(true);
+    // d6 answered, its memory out of shape: judged badly, not silent (ADR-0054).
+    expect(failures.map((o) => o.severity)).toEqual([...Array(5).fill("eleve"), "moyen"]);
   });
 });
 

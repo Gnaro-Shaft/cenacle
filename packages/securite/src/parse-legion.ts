@@ -12,7 +12,8 @@
 import { BACKUP_SOURCES, SOURCE_FACTS } from "./bulletin-backups.ts";
 import { plainOutput } from "./parse-mac.ts";
 import { BACKUP_WORDS, BACKUPS_NOT_RECITED } from "./ronde-backups.ts";
-import { CheckOutputError, type Observation, type Severity } from "./types.ts";
+import { SILENT_OCCURRENCE, silenceOf, unseenBy } from "./ronde-unseen.ts";
+import { CheckOutputError, type Observation, type Severity, type Unseen } from "./types.ts";
 
 const FUTURE_TOLERANCE_MS = 5 * 60_000;
 const HOST = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -169,6 +170,16 @@ export function classifyMotif(host: string, motif: string): Observation[] {
   // and the source — never a writer's motif, which the bulletin never recites.
   const backup = backupFinding(host, motif);
   if (backup !== null) return [backup];
+  // A machine the ronde could not read (ADR-0054): one finding, the same while
+  // the reason changes, and serious — nothing of it is watched any more.
+  const silence = silenceOf(host, motif);
+  if (silence !== null) {
+    return [
+      finding(host, "serveur_autre", SILENT_OCCURRENCE, "eleve", `${host} : ${silence}`, {
+        silent: "1",
+      }),
+    ];
+  }
   // Any other motif: kept, under its words without their numbers.
   const occurrence = motif.toLowerCase().replace(/\d+/g, "#").slice(0, 60);
   return [finding(host, "serveur_autre", occurrence, "moyen", `${host} : ${motif.slice(0, 200)}`)];
@@ -252,16 +263,31 @@ function hostsOf(fields: ReadonlyMap<string, string>): string[] {
   return hosts;
 }
 
+export interface VerdictSeen {
+  readonly observations: readonly Observation[];
+  /** The machines, or the parts of them, this verdict says nothing about (ADR-0054). */
+  readonly unseen: readonly Unseen[];
+}
+
 /** The verdict's findings; too old for its source (`staleMs`) or from the future, "could not run". */
 export function parseLegionVerdict(raw: string, nowMs: number, staleMs: number): Observation[] {
+  return [...readVerdict(raw, nowMs, staleMs).observations];
+}
+
+/** The same, with what the ronde could not see: what the agent closes findings from. */
+export function readVerdict(raw: string, nowMs: number, staleMs: number): VerdictSeen {
   const fields = verdictFields(raw);
   const age = nowMs - Number(fields.get("instant")) * 1000;
   // Too old (Cénacle: four passes missed) or from the future: no watch is seen.
   if (age > staleMs || age < -FUTURE_TOLERANCE_MS) throw fail();
-  const out: Observation[] = [];
+  const observations: Observation[] = [];
+  const unseen: Unseen[] = [];
   for (const [key, value] of fields) {
-    const m = /^([^.]+)\.motif(\d{1,2})$/.exec(key);
-    if (m !== null) out.push(...classifyMotif(m[1] ?? "", value));
+    const host = /^([^.]+)\.motif(\d{1,2})$/.exec(key)?.[1];
+    if (host === undefined) continue;
+    observations.push(...classifyMotif(host, value));
+    const hidden = unseenBy(host, value);
+    if (hidden !== null) unseen.push(hidden);
   }
-  return out;
+  return { observations, unseen };
 }
