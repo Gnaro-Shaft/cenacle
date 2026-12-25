@@ -118,7 +118,9 @@ Sur une machine où Cénacle ne lance jamais rien — la VM de la maison, Legion
 sudo ~/cenacle-serveurs/serveurs/install.sh --bulletin-seul
 ```
 
-Le bulletin y récite **la mesure de la maison** comme une sixième source, `maison`, lue à son chemin fixe, `/var/lib/maison/mesure/verdict` (`sauvegarde.maison.verdict`, `.instant`, `.depuis`, `.motifs` : jamais le texte d'un motif). Son dossier est à root, `0750` : le compte n'a que le **passage**, sans liste ni lecture du dossier (paquet `acl`) — jamais `chmod o+x`, ni un changement de propriétaire :
+**Les disques récités** sont une liste fermée de points de montage, écrite dans `cenacle-bulletin` : `/`, `/var`, `/home`, `/srv`, `/srv/donnees`, `/opt`, `/boot`, `/var/lib/vz`. Un volume monté ailleurs n'est **ni récité ni jugé** : le vérifier avec `df -h` avant de déclarer une machine. Un volume qui n'est pas monté n'est pas récité non plus ; déclare les ports des services qui en dépendent, leur absence le dira.
+
+Sur la maison, le bulletin récite **la mesure de la maison** comme une sixième source, `maison`, lue à son chemin fixe, `/var/lib/maison/mesure/verdict` (`sauvegarde.maison.verdict`, `.instant`, `.depuis`, `.motifs` : jamais le texte d'un motif). Son dossier est à root, `0750` : le compte n'a que le **passage**, sans liste ni lecture du dossier (paquet `acl`) — jamais `chmod o+x`, ni un changement de propriétaire :
 
 ```
 sudo apt install acl
